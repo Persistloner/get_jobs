@@ -2,16 +2,23 @@
 
 import { useState, useEffect } from 'react'
 import { createSSEWithBackoff } from '@/lib/sse'
-import { BiLogOut, BiSave, BiBriefcase, BiPlay, BiStop } from 'react-icons/bi'
+import { BiBriefcase } from 'react-icons/bi'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import PageHeader from '@/app/components/PageHeader'
+import OpenPlatformButton from '@/app/components/OpenPlatformButton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import AnalysisContent from '@/app/51job/analysis/AnalysisContent'
+import StatusBadge from '@/app/components/StatusBadge'
+import PageLoader from '@/app/components/PageLoader'
+import StatusDialog from '@/app/components/StatusDialog'
+import ConfirmDialog from '@/app/components/ConfirmDialog'
 import { API_BASE } from '@/lib/api'
+import { PLATFORM_BY_KEY } from '@/lib/navigation'
+import { Info, LogOut, Play, Save, Square } from 'lucide-react'
 
 interface Job51Config {
   id?: number
@@ -397,68 +404,72 @@ export default function Job51Page() {
   }
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        icon={<BiBriefcase className="text-2xl" />}
-        title="51job配置"
-        subtitle="配置51job平台的求职参数"
-        iconClass="text-white"
-        accentBgClass="bg-blue-500"
+        platform={PLATFORM_BY_KEY["51job"]}
+        eyebrow="PLATFORM 03"
+        title="51job"
+        subtitle="配置搜索条件，控制自动沟通"
+        status={
+          <>
+            <StatusBadge tone={checkingLogin ? 'off' : isLoggedIn ? 'idle' : 'warn'}>
+              {checkingLogin ? '检测登录中' : isLoggedIn ? '已登录' : '未登录'}
+            </StatusBadge>
+            <StatusBadge tone={isDelivering ? 'live' : 'off'} pulse={isDelivering}>
+              {isDelivering ? '运行中' : '待命'}
+            </StatusBadge>
+          </>
+        }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <OpenPlatformButton platform="51job" />
             {checkingLogin ? (
-              <Button size="sm" disabled className="rounded-full bg-gray-300 text-gray-600 cursor-not-allowed px-4 shadow">
-                <BiPlay className="mr-1" /> 检查登录中...
+              <Button size="sm" disabled>
+                检测登录中
               </Button>
             ) : !isLoggedIn ? (
-              <Button size="sm" disabled className="rounded-full bg-gray-300 text-gray-600 cursor-not-allowed px-4 shadow">
-                <BiPlay className="mr-1" /> 请先登录51job
+              <Button size="sm" disabled>
+                请先登录 51job
               </Button>
             ) : isDelivering ? (
-              <Button onClick={handleStopDelivery} size="sm" className="rounded-full bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-                <BiStop className="mr-1" /> 停止投递
+              <Button onClick={handleStopDelivery} size="sm" variant="destructive">
+                <Square strokeWidth={1.8} /> 停止投递
               </Button>
             ) : (
-              <Button onClick={handleStartDelivery} size="sm" className="rounded-full bg-gradient-to-r from-teal-500 to-green-500 hover:from-teal-600 hover:to-green-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-                <BiPlay className="mr-1" /> 开始投递
+              <Button onClick={handleStartDelivery} size="sm">
+                <Play strokeWidth={1.8} /> 开始投递
               </Button>
             )}
-            <Button onClick={() => setShowLogoutDialog(true)} size="sm" className="rounded-full bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-              <BiLogOut className="mr-1" /> 退出登录
+            <Button onClick={handleSaveConfig} size="sm" variant="outline">
+              <Save strokeWidth={1.8} /> 保存配置
             </Button>
-            <Button onClick={handleSaveConfig} size="sm" className="rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-              <BiSave className="mr-1" /> 保存配置
+            <Button onClick={() => setShowLogoutDialog(true)} size="sm" variant="ghost">
+              <LogOut strokeWidth={1.8} /> 退出登录
             </Button>
           </div>
         }
       />
 
       <Tabs defaultValue="config" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList>
           <TabsTrigger value="config">平台配置</TabsTrigger>
           <TabsTrigger value="analytics">投递分析</TabsTrigger>
         </TabsList>
 
         <TabsContent value="config" className="space-y-6 mt-6">
           {/* 平台说明 */}
-          <Card className="animate-in fade-in slide-in-from-bottom-5 duration-700">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <BiBriefcase className="text-primary" />
-                51job 平台说明
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">请在浏览器标签页中登录 51job 平台，登录成功后系统会自动检测登录状态。</p>
-                <p className="text-sm text-muted-foreground">登录成功后，点击“开始投递”按钮启动自动投递任务。</p>
-                <p className="text-sm text-muted-foreground">点击“保存配置”按钮可手动保存当前登录相关信息到数据库。</p>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-5">
+            <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase text-muted-foreground">
+              <Info className="h-3.5 w-3.5" strokeWidth={1.6} />
+              使用说明
+            </span>
+            <p className="text-[12px] leading-5 text-muted-foreground">
+              在浏览器标签页完成登录后即可开始投递；保存配置会同步当前登录信息。
+            </p>
+          </div>
 
           {/* 配置表单 */}
-          <Card className="animate-in fade-in slide-in-from-bottom-5 duration-700">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BiBriefcase className="text-primary" />
@@ -467,7 +478,7 @@ export default function Job51Page() {
             </CardHeader>
             <CardContent>
               {loadingConfig ? (
-                <p className="text-sm text-muted-foreground">配置加载中...</p>
+                <PageLoader label="正在读取配置" compact />
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -514,15 +525,15 @@ export default function Job51Page() {
                       {isCustomArea ? '手动输入城市码（例如：410代表北京）' : '从列表选择城市，或点击"手动输入"自定义'}
                     </p>
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2 md:col-span-2">
                     <Label>薪资范围（最多选择5个）</Label>
                     <div className="relative salary-dropdown-container">
                       {/* 下拉多选框 */}
                       <div
-                        className="flex h-10 w-full rounded-full px-4 py-2 text-sm border border-white/40 bg-white/5 shadow-[inset_0_1px_0_rgba(255,255,255,.25)] cursor-pointer hover:bg-white/10 transition-all duration-200"
+                        className="flex h-9 w-full cursor-pointer items-center justify-between rounded-[5px] border border-input bg-surface px-3 text-[13px] leading-5 text-foreground transition-colors hover:border-border-strong"
                         onClick={() => setSalaryDropdownOpen(!salaryDropdownOpen)}
                       >
-                        <span className="truncate text-sm">
+                        <span className="truncate">
                           {selectedSalaries.length > 0
                             ? selectedSalaries
                                 .map((code) => options.salary.find((o) => o.code === code)?.name)
@@ -530,22 +541,23 @@ export default function Job51Page() {
                                 .join(', ')
                             : '请选择薪资范围'}
                         </span>
+                        <svg className="h-4 w-4 shrink-0 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                          <path d="M6 9l6 6 6-6" />
+                        </svg>
                       </div>
                       {/* 下拉选项面板 */}
                       {salaryDropdownOpen && (
                         <div className="dropdown-panel" style={{ position: 'absolute', marginTop: '8px', width: '100%' }}>
-                          <ul className="py-1">
+                          <ul>
                             {options.salary.map((o) => {
                               const isSelected = selectedSalaries.includes(o.code)
                               const canSelect = selectedSalaries.length < MAX_SALARY_SELECTIONS || isSelected
                               return (
                                 <li
                                   key={o.code}
-                                  className={`group flex items-center gap-3 px-3 py-2 cursor-pointer transition-all border-b border-white/12 last:border-b-0 ${
-                                    !canSelect ? 'opacity-50 cursor-not-allowed' : 'hover:bg-white/12'
-                                  } ${
-                                    isSelected ? 'bg-gradient-to-r from-emerald-500/12 to-cyan-500/12' : ''
-                                  }`}
+                                  className={`flex cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-2 transition-colors ${
+                                    !canSelect ? 'cursor-not-allowed opacity-45' : 'hover:bg-surface-3'
+                                  } ${isSelected ? 'bg-accent-soft' : ''}`}
                                   onClick={() => {
                                     if (!canSelect) return
                                     let newSalaries: string[]
@@ -563,17 +575,17 @@ export default function Job51Page() {
                                   }}
                                 >
                                   <span
-                                    className={`inline-flex h-4 w-4 items-center justify-center rounded-md border border-white/30 bg-white/10 shadow-inner transition-all ${
-                                      isSelected ? 'bg-emerald-400/60 border-emerald-300/80' : ''
+                                    className={`grid h-3.5 w-3.5 place-items-center rounded-[2px] border transition-colors ${
+                                      isSelected ? 'border-accent bg-accent' : 'border-border-strong bg-surface'
                                     }`}
                                   >
                                     {isSelected && (
-                                      <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                                      <svg className="h-2.5 w-2.5 text-accent-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.6} d="M5 13l4 4L19 7" />
                                       </svg>
                                     )}
                                   </span>
-                                  <span className="text-sm truncate">{o.name}</span>
+                                  <span className="truncate text-[12px] text-foreground-2">{o.name}</span>
                                 </li>
                               )
                             })}
@@ -597,60 +609,36 @@ export default function Job51Page() {
       </Tabs>
 
       {/* 退出确认弹框 */}
-      {showLogoutDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <Card className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border-0">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <BiLogOut className="text-red-500" /> 确认退出登录
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground mb-4">退出后将清除Cookie并切换为未登录状态。</p>
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setShowLogoutDialog(false)} className="rounded-full px-4">取消</Button>
-                <Button onClick={async () => { await triggerLogout(); setShowLogoutDialog(false) }} className="rounded-full bg-gradient-to-r from-red-500 to-rose-600 text-white px-4">确认退出</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <ConfirmDialog
+        open={showLogoutDialog}
+        onClose={() => setShowLogoutDialog(false)}
+        onConfirm={async () => {
+          await triggerLogout()
+          setShowLogoutDialog(false)
+        }}
+        title="退出登录"
+        description="退出后将清除 Cookie 并切换为未登录状态。"
+        confirmLabel="确认退出"
+        tone="destructive"
+      />
 
       {/* 退出登录结果弹框 */}
-      {showLogoutResultDialog && logoutResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-          <Card className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border-0">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <BiLogOut className={logoutResult.success ? 'text-green-500' : 'text-red-500'} />
-                {logoutResult.success ? '退出登录成功' : '退出登录失败'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground mb-4">{logoutResult.message}</p>
-              <Button onClick={() => setShowLogoutResultDialog(false)} className={`rounded-full px-4 ${logoutResult.success ? 'bg-green-500' : 'bg-red-500'} text-white`}>知道了</Button>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <StatusDialog
+        open={showLogoutResultDialog}
+        onClose={() => setShowLogoutResultDialog(false)}
+        tone={logoutResult?.success ? 'success' : 'error'}
+        title={logoutResult?.success ? '退出登录成功' : '退出登录失败'}
+        message={logoutResult?.message ?? ''}
+      />
 
       {/* 保存Cookie结果弹框 */}
-      {showSaveDialog && saveResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-          <Card className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border-0">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <BiSave className={saveResult.success ? 'text-green-500' : 'text-red-500'} />
-                {saveResult.success ? '保存成功' : '保存失败'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground mb-4">{saveResult.message}</p>
-              <Button onClick={() => setShowSaveDialog(false)} className={`rounded-full px-4 ${saveResult.success ? 'bg-green-500' : 'bg-red-500'} text-white`}>知道了</Button>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <StatusDialog
+        open={showSaveDialog}
+        onClose={() => setShowSaveDialog(false)}
+        tone={saveResult?.success ? 'success' : 'error'}
+        title={saveResult?.success ? '保存成功' : '保存失败'}
+        message={saveResult?.message ?? ''}
+      />
     </div>
   )
 }

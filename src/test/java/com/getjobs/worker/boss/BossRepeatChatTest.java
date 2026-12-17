@@ -17,12 +17,12 @@ class BossRepeatChatTest {
     @CsvSource({"立即沟通,false,true,false", "立即沟通,true,true,false", "继续沟通,false,false,false", "继续沟通,true,true,false", "立即沟通,,true,false", "继续沟通,,false,false", "已关闭,true,false,false", "继续沟通,true,false,true"})
     void sendsOnlyWhenButtonAndSwitchAllow(String text, Boolean enabled, boolean expected, boolean emptyMessages) throws Exception {
         BossService service = mock(BossService.class);
-        Boss boss = new Boss(service, null, null);
+        Boss boss = new Boss(service, null);
         BossConfig config = new BossConfig();
         config.setAllowRepeatChat(enabled);
         config.setSayHi("您好，希望进一步沟通。");
+        config.setGreetingMessages(java.util.List.of("您好，希望进一步沟通。"));
         config.setRepeatChatMessages(emptyMessages ? " \n\t" : "\n  自定义跟进消息  \n\n");
-        config.setEnableAI(true);
         boss.setConfig(config);
         Page listing = mock(Page.class);
         Page detail = mock(Page.class);
@@ -49,6 +49,11 @@ class BossRepeatChatTest {
         when(detail.locator("div.send-message, button[type='send'].btn-send, button.btn-send")).thenReturn(send);
         when(send.count()).thenReturn(1);
         when(send.first()).thenReturn(send);
+        java.util.concurrent.atomic.AtomicInteger messageStateReads = new java.util.concurrent.atomic.AtomicInteger();
+        when(detail.evaluate(anyString(), any())).thenAnswer(invocation ->
+                messageStateReads.getAndIncrement() % 2 == 0
+                        ? "{\"count\":0,\"sending\":false,\"failed\":false}"
+                        : "{\"count\":1,\"sending\":false,\"failed\":false}");
         boss.setPage(listing);
         var submission = Boss.class.getDeclaredMethod("resumeSubmission", String.class, Job.class);
         submission.setAccessible(true);

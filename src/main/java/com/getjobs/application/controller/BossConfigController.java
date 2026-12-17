@@ -4,6 +4,7 @@ import com.getjobs.application.entity.BossConfigEntity;
 import com.getjobs.application.entity.BossOptionEntity;
 import com.getjobs.application.service.BossService;
 import com.getjobs.application.service.BossResumeImageService;
+import com.getjobs.application.service.GreetingMessageService;
 import com.getjobs.application.service.BossResumeImageService.ResumeImageInfo;
 import com.getjobs.application.entity.BlacklistEntity;
 import org.springframework.core.io.FileSystemResource;
@@ -34,10 +35,13 @@ public class BossConfigController {
 
     private final BossService bossService;
     private final BossResumeImageService bossResumeImageService;
+    private final GreetingMessageService greetingMessageService;
 
-    public BossConfigController(BossService bossService, BossResumeImageService bossResumeImageService) {
+    public BossConfigController(BossService bossService, BossResumeImageService bossResumeImageService,
+                                GreetingMessageService greetingMessageService) {
         this.bossService = bossService;
         this.bossResumeImageService = bossResumeImageService;
+        this.greetingMessageService = greetingMessageService;
     }
 
     /**
@@ -83,7 +87,14 @@ public class BossConfigController {
      * 更新Boss配置
      */
   @PutMapping
-  public BossConfigEntity updateConfig(@RequestBody BossConfigEntity config) {
+  public ResponseEntity<?> updateConfig(@RequestBody BossConfigEntity config) {
+        if (config.getSayHi() != null) {
+            try {
+                config.setSayHi(greetingMessageService.encode(greetingMessageService.parse(config.getSayHi())));
+            } catch (IllegalArgumentException e) {
+                return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+            }
+        }
         // 关键词标准化：将来自前端的逗号分隔或括号列表统一转换为 JSON 字符串列表
         config.setKeywords(normalizeKeywords(config.getKeywords()));
 
@@ -134,9 +145,9 @@ public class BossConfigController {
         // 为避免每次新增导致错乱：当ID缺失时也执行“选择性更新第一条”策略
         // 若存在ID，按ID更新；否则更新首条记录（若不存在则插入）
         if (config.getId() != null) {
-            return bossService.updateConfig(config);
+            return ResponseEntity.ok(bossService.updateConfig(config));
         }
-        return bossService.saveOrUpdateFirstSelective(config);
+        return ResponseEntity.ok(bossService.saveOrUpdateFirstSelective(config));
   }
 
     /**

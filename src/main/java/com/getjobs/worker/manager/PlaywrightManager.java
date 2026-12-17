@@ -72,6 +72,9 @@ public class PlaywrightManager {
     // 智联招聘页面（预留）
     private Page zhilianPage;
 
+    // 持久化上下文启动时保留的空白页，首次按需打开平台时复用
+    private Page idlePage;
+
     // 登录状态追踪（平台 -> 是否已登录）
     private final Map<String, Boolean> loginStatus = new ConcurrentHashMap<>();
 
@@ -342,58 +345,36 @@ public class PlaywrightManager {
             log.info("✓ Chrome已启动（持久化上下文: {}）", USER_DATA_DIR);
             log.info("✓ BrowserContext已创建（所有平台共享）");
 
-            // 顺序创建所有Page（避免并发创建Page导致的竞态条件）
-            log.info("开始创建所有平台的Page...");
-
-            // 持久化上下文自带的那个启动标签页不能复用！
-            // 复用它会出现：标签页永远停在加载中（左上角一直转圈），而 page.evaluate /
-            // locator 这些调用没有默认超时，于是无限期阻塞 —— 实测卡 160 秒还不返回，
-            // 表现就是初始化奇慢、投递任务卡死、整个应用发卡。
-            // 同一个浏览器里新开的标签页则完全正常，所以这里一律新建，最后把启动页关掉。
-            List<Page> startupPages = new ArrayList<>(context.pages());
-
-            bossPage = context.newPage();
-            bossPage.setDefaultTimeout(DEFAULT_TIMEOUT);
-            log.info("✓ Boss Page已创建");
-
-            liepinPage = context.newPage();
-            liepinPage.setDefaultTimeout(DEFAULT_TIMEOUT);
-            log.info("✓ 猎聘 Page已创建");
-
-            job51Page = context.newPage();
-            job51Page.setDefaultTimeout(DEFAULT_TIMEOUT);
-            log.info("✓ 51job Page已创建");
-
-            zhilianPage = context.newPage();
-            zhilianPage.setDefaultTimeout(DEFAULT_TIMEOUT);
-            log.info("✓ 智联招聘 Page已创建");
-
-            // 四个业务页都建好了，把持久化上下文自带的启动空白页关掉
-            for (Page startup : startupPages) {
-                try {
-                    startup.close();
-                } catch (Exception e) {
-                    log.debug("关闭启动空白页失败（忽略）: {}", e.getMessage());
-                }
-            }
-            if (!startupPages.isEmpty()) {
-                log.info("✓ 已关闭 {} 个启动空白页", startupPages.size());
-            }
-
-            // 各平台初始化必须串行：它们共享同一个 BrowserContext 和同一条 Playwright 连接，
-            // 原来用 4 个 ForkJoinPool 线程并发跑，会互相打断导航（net::ERR_ABORTED）
-            log.info("开始依次初始化所有平台...");
-            setupBossPlatform();
-            setupLiepinPlatform();
-            setup51jobPlatform();
-            setupZhilianPlatform();
-
-            log.info("✓ 浏览器自动化引擎初始化完成（所有平台已依次启动）");
+            // 忽略持久化 Chrome 恢复的旧标签页；启动时只留空白自动化页。
+            log.info("准备空白自动化页面（招聘网站由用户手动打开）...");
+            idlePage = createBlankIdlePage(context, DEFAULT_TIMEOUT);
+            log.info("✓ 浏览器自动化引擎已启动，平台页面将在使用时按需打开");
             log.info("========================================");
         } catch (Exception e) {
             log.error("✗ 浏览器自动化引擎初始化失败", e);
             throw new RuntimeException("Playwright初始化失败", e);
         }
+    }
+
+    static Page createBlankIdlePage(BrowserContext context, int defaultTimeout) {
+        List<Page> startupPages = new ArrayList<>(context.pages());
+        Page idlePage = startupPages.isEmpty() ? context.newPage() : startupPages.get(0);
+        try {
+            idlePage.navigate("about:blank");
+        } catch (Exception navigateError) {
+            log.warn("恢复的启动页面无法切换到空白页：{}", navigateError.getMessage());
+        }
+
+        for (int i = 1; i < startupPages.size(); i++) {
+            try {
+                startupPages.get(i).close();
+            } catch (Exception closeError) {
+                log.debug("关闭多余恢复页面失败（忽略）：{}", closeError.getMessage());
+            }
+        }
+
+        idlePage.setDefaultTimeout(defaultTimeout);
+        return idlePage;
     }
 
     /**
@@ -1847,7 +1828,7 @@ public class PlaywrightManager {
      * 检查Playwright是否已初始化
      */
     public boolean isInitialized() {
-        return playwright != null && context != null && bossPage != null && !browserClosed;
+        return playwright != null && context != null && !browserClosed;
     }
 
     /**
@@ -1876,6 +1857,7 @@ public class PlaywrightManager {
         liepinPage = null;
         job51Page = null;
         zhilianPage = null;
+        idlePage = null;
         browserClosed = false;
         loginStatus.clear();
         init();
@@ -1886,6 +1868,141 @@ public class PlaywrightManager {
      */
     public int getCdpPort() {
         return CDP_PORT;
+    }
+
+    /** Navigate the persistent automation tab for a platform so the user can log in. */
+    public String openPlatform(String platform) {
+        String normalized = normalizePlatform(platform);
+        return callOnPlaywright(() -> openPlatformWithRecovery(normalized));
+    }
+
+    private String openPlatformWithRecovery(String normalized) {
+        String targetUrl;
+        switch (normalized) {
+            case "boss" -> {
+                targetUrl = BOSS_ENTRY_URL;
+            }
+            case "liepin" -> {
+                targetUrl = LIEPIN_URL;
+            }
+            case "51job" -> {
+                targetUrl = JOB51_URL;
+            }
+            case "zhilian" -> {
+                targetUrl = ZHILIAN_URL;
+            }
+            default -> throw new IllegalArgumentException("不支持的招聘平台: " + normalized);
+        }
+
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                // Recovery and navigation share the Playwright thread. If Chrome was closed
+                // just before the request, the first TargetClosedError is recovered below.
+                ensureReady();
+                ensurePlatformPageInternal(normalized);
+                Page page = platformPage(normalized);
+                if (page == null || page.isClosed()) {
+                    throw new PlaywrightException("招聘网站页面已关闭");
+                }
+                page.bringToFront();
+                page.navigate(targetUrl, new Page.NavigateOptions()
+                        .setTimeout(60_000)
+                        .setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+                return page.url();
+            } catch (RuntimeException e) {
+                if (attempt == 1 && isTargetClosed(e)) {
+                    log.warn("打开{}时发现浏览器连接已失效，正在自动重建后重试", normalized);
+                    browserClosed = true;
+                    continue;
+                }
+                throw e;
+            }
+        }
+        throw new IllegalStateException("招聘网站浏览器页面无法打开");
+    }
+
+    private Page platformPage(String platform) {
+        return switch (platform) {
+            case "boss" -> bossPage;
+            case "liepin" -> liepinPage;
+            case "51job" -> job51Page;
+            case "zhilian" -> zhilianPage;
+            default -> throw new IllegalArgumentException("不支持的招聘平台: " + platform);
+        };
+    }
+
+    private boolean isTargetClosed(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            String message = current.getMessage();
+            if (current instanceof PlaywrightException
+                    && message != null
+                    && (message.contains("TargetClosed")
+                    || message.contains("context or browser has been closed")
+                    || message.contains("页面已关闭"))) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    /** Ensure one platform page exists and has its cookies, login flow, and monitor initialized. */
+    public void ensurePlatformReady(String platform) {
+        String normalized = normalizePlatform(platform);
+        callOnPlaywright(() -> {
+            ensureReady();
+            ensurePlatformPageInternal(normalized);
+            return null;
+        });
+    }
+
+    private String normalizePlatform(String platform) {
+        String normalized = platform == null ? "" : platform.trim().toLowerCase(Locale.ROOT);
+        if (!Set.of("boss", "liepin", "51job", "zhilian").contains(normalized)) {
+            throw new IllegalArgumentException("不支持的招聘平台: " + platform);
+        }
+        return normalized;
+    }
+
+    private void ensurePlatformPageInternal(String platform) {
+        switch (platform) {
+            case "boss" -> {
+                if (bossPage == null || bossPage.isClosed()) {
+                    bossPage = takeIdlePage();
+                    setupBossPlatform();
+                }
+            }
+            case "liepin" -> {
+                if (liepinPage == null || liepinPage.isClosed()) {
+                    liepinPage = takeIdlePage();
+                    setupLiepinPlatform();
+                }
+            }
+            case "51job" -> {
+                if (job51Page == null || job51Page.isClosed()) {
+                    job51Page = takeIdlePage();
+                    setup51jobPlatform();
+                }
+            }
+            case "zhilian" -> {
+                if (zhilianPage == null || zhilianPage.isClosed()) {
+                    zhilianPage = takeIdlePage();
+                    setupZhilianPlatform();
+                }
+            }
+            default -> throw new IllegalArgumentException("不支持的招聘平台: " + platform);
+        }
+    }
+
+    private Page takeIdlePage() {
+        Page page = idlePage;
+        idlePage = null;
+        if (page == null || page.isClosed()) {
+            page = context.newPage();
+        }
+        page.setDefaultTimeout(DEFAULT_TIMEOUT);
+        return page;
     }
 
     /**

@@ -8,29 +8,20 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
       <input
         type={type}
         className={cn(
-          // 尺寸与排版改为胶囊
-          "flex h-10 w-full rounded-full px-4 py-2 text-sm",
-          // 玻璃风格与清晰边界（与 Select 保持一致）
-          "border border-white/40 bg-white/5 shadow-[inset_0_1px_0_rgba(255,255,255,.25)]",
-          // 交互态更柔和
-          "transition-all duration-200 hover:bg-white/10 hover:shadow-md",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 focus-visible:border-emerald-300/60",
-          // 文件输入与占位
+          "flex h-9 w-full rounded-[5px] border border-input bg-surface px-3 py-2 text-[13px] leading-5 text-foreground shadow-none transition-colors",
+          "placeholder:text-faint hover:border-border-strong",
+          "focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+          "disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-surface-2",
           "file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground",
-          "placeholder:text-muted-foreground",
-          // 禁用态
-          "disabled:cursor-not-allowed disabled:opacity-50",
-          // 覆盖浏览器自动填充样式
-          "[&:-webkit-autofill]:bg-white/5 [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_rgba(255,255,255,0.05)]",
-          "[&:-webkit-autofill:hover]:bg-white/10 [&:-webkit-autofill:hover]:shadow-[inset_0_0_0_1000px_rgba(255,255,255,0.1)]",
-          "[&:-webkit-autofill:focus]:bg-white/5 [&:-webkit-autofill:focus]:shadow-[inset_0_0_0_1000px_rgba(255,255,255,0.05)]",
-          className
+          "[&:-webkit-autofill]:bg-surface [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_var(--surface)]",
+          "[&:-webkit-autofill]:[-webkit-text-fill-color:var(--foreground)]",
+          className,
         )}
         ref={ref}
         {...props}
       />
     )
-  }
+  },
 )
 Input.displayName = "Input"
 

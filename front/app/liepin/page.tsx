@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { createSSEWithBackoff } from '@/lib/sse'
-import { BiSearch, BiSave, BiTargetLock, BiMap, BiMoney, BiTime, BiBookmark, BiBarChart, BiPlay, BiStop, BiLogOut, BiBriefcase } from 'react-icons/bi'
+import { BiSearch, BiMoney } from 'react-icons/bi'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -11,7 +11,14 @@ import { Select } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import AnalysisContent from '@/app/liepin/analysis/AnalysisContent'
 import PageHeader from '@/app/components/PageHeader'
+import PageLoader from '@/app/components/PageLoader'
+import OpenPlatformButton from '@/app/components/OpenPlatformButton'
+import StatusBadge from '@/app/components/StatusBadge'
+import StatusDialog from '@/app/components/StatusDialog'
+import ConfirmDialog from '@/app/components/ConfirmDialog'
 import { API_BASE } from '@/lib/api'
+import { PLATFORM_BY_KEY } from '@/lib/navigation'
+import { Info, LogOut, Play, Save, Square } from 'lucide-react'
 
 interface LiepinConfig {
   id?: number
@@ -259,73 +266,76 @@ export default function LiepinPage() {
   }
 
   if (loading) {
-    return <div className="flex items-center justify-center h-screen">加载中...</div>
+    return <PageLoader />
   }
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        icon={<BiSearch className="text-2xl" />}
-        title="猎聘配置"
-        subtitle="配置猎聘平台的求职参数"
-        iconClass="text-white"
-        accentBgClass="bg-purple-500"
+        platform={PLATFORM_BY_KEY.liepin}
+        eyebrow="PLATFORM 02"
+        title="猎聘"
+        subtitle="配置搜索条件，控制自动沟通"
+        status={
+          <>
+            <StatusBadge tone={checkingLogin ? 'off' : isLoggedIn ? 'idle' : 'warn'}>
+              {checkingLogin ? '检测登录中' : isLoggedIn ? '已登录' : '未登录'}
+            </StatusBadge>
+            <StatusBadge tone={isDelivering ? 'live' : 'off'} pulse={isDelivering}>
+              {isDelivering ? '运行中' : '待命'}
+            </StatusBadge>
+          </>
+        }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <OpenPlatformButton platform="liepin" />
             {checkingLogin ? (
-              <Button size="sm" disabled className="rounded-full bg-gray-300 text-gray-600 cursor-not-allowed px-4 shadow">
-                <BiPlay className="mr-1" /> 检查登录中...
+              <Button size="sm" disabled>
+                检测登录中
               </Button>
             ) : !isLoggedIn ? (
-              <Button size="sm" disabled className="rounded-full bg-gray-300 text-gray-600 cursor-not-allowed px-4 shadow">
-                <BiPlay className="mr-1" /> 请先登录猎聘
+              <Button size="sm" disabled>
+                请先登录猎聘
               </Button>
             ) : isDelivering ? (
-              <Button onClick={handleStopDelivery} size="sm" className="rounded-full bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-                <BiStop className="mr-1" /> 停止投递
+              <Button onClick={handleStopDelivery} size="sm" variant="destructive">
+                <Square strokeWidth={1.8} /> 停止投递
               </Button>
             ) : (
-              <Button onClick={handleStartDelivery} size="sm" className="rounded-full bg-gradient-to-r from-teal-500 to-green-500 hover:from-teal-600 hover:to-green-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-                <BiPlay className="mr-1" /> 开始投递
+              <Button onClick={handleStartDelivery} size="sm">
+                <Play strokeWidth={1.8} /> 开始投递
               </Button>
             )}
-            <Button onClick={() => setShowLogoutDialog(true)} size="sm" className="rounded-full bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-              <BiLogOut className="mr-1" /> 退出登录
+            <Button onClick={handleSave} size="sm" variant="outline">
+              <Save strokeWidth={1.8} /> 保存配置
             </Button>
-            <Button onClick={handleSave} size="sm" className="rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-              <BiSave className="mr-1" /> 保存配置
+            <Button onClick={() => setShowLogoutDialog(true)} size="sm" variant="ghost">
+              <LogOut strokeWidth={1.8} /> 退出登录
             </Button>
           </div>
         }
       />
 
       <Tabs defaultValue="config" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList>
           <TabsTrigger value="config">平台配置</TabsTrigger>
           <TabsTrigger value="analytics">投递分析</TabsTrigger>
         </TabsList>
 
         <TabsContent value="config" className="space-y-6 mt-6">
         {/* 平台说明 */}
-        <Card className="animate-in fade-in slide-in-from-bottom-5 duration-700">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BiBriefcase className="text-primary" />
-              猎聘平台说明
-            </CardTitle>
-            <CardDescription>登录与投递操作提示</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">请在浏览器标签页中登录 猎聘 平台，登录成功后系统会自动检测登录状态。</p>
-              <p className="text-sm text-muted-foreground">登录成功后，点击“开始投递”按钮启动自动投递任务。</p>
-              <p className="text-sm text-muted-foreground">点击“保存配置”按钮可手动保存当前登录相关信息到数据库。</p>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-5">
+          <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase text-muted-foreground">
+            <Info className="h-3.5 w-3.5" strokeWidth={1.6} />
+            使用说明
+          </span>
+          <p className="text-[12px] leading-5 text-muted-foreground">
+            在浏览器标签页完成登录后即可开始投递；保存配置会同步当前登录信息。
+          </p>
+        </div>
 
         {/* 搜索配置 */}
-        <Card className="animate-in fade-in slide-in-from-bottom-5 duration-700">
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BiSearch className="text-primary" />
@@ -393,7 +403,7 @@ export default function LiepinPage() {
         </Card>
 
         {/* 薪资配置 */}
-        <Card className="animate-in fade-in slide-in-from-bottom-6 duration-700">
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BiMoney className="text-primary" />
@@ -424,95 +434,36 @@ export default function LiepinPage() {
       </Tabs>
 
       {/* 退出确认弹框 */}
-      {showLogoutDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border border-gray-200 dark:border-neutral-800 animate-in fade-in zoom-in-95">
-            <Card className="border-0">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <BiLogOut className="text-red-500" />
-                  确认退出登录
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <p className="text-sm text-muted-foreground mb-4">退出后将清除Cookie并切换为未登录状态。</p>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    variant="ghost"
-                    onClick={() => setShowLogoutDialog(false)}
-                    className="rounded-full px-4"
-                  >
-                    取消
-                  </Button>
-                  <Button
-                    onClick={async () => {
-                      await triggerLogout()
-                      setShowLogoutDialog(false)
-                    }}
-                    className="rounded-full bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white px-4"
-                  >
-                    确认退出
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={showLogoutDialog}
+        onClose={() => setShowLogoutDialog(false)}
+        onConfirm={async () => {
+          await triggerLogout()
+          setShowLogoutDialog(false)
+        }}
+        title="退出登录"
+        description="退出后将清除 Cookie 并切换为未登录状态。"
+        confirmLabel="确认退出"
+        tone="destructive"
+      />
 
       {/* 退出登录结果弹框 */}
-      {showLogoutResultDialog && logoutResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-modal="true">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border border-gray-200 dark:border-neutral-800 animate-in fade-in zoom-in-95">
-            <Card className="border-0">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <BiLogOut className={logoutResult.success ? 'text-green-500' : 'text-red-500'} />
-                  {logoutResult.success ? '退出登录成功' : '退出登录失败'}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <p className="text-sm text-muted-foreground mb-4">{logoutResult.message}</p>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    onClick={() => setShowLogoutResultDialog(false)}
-                    className={`rounded-full px-4 ${logoutResult.success ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white' : 'bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white'}`}
-                  >
-                    知道了
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
+      <StatusDialog
+        open={showLogoutResultDialog}
+        onClose={() => setShowLogoutResultDialog(false)}
+        tone={logoutResult?.success ? 'success' : 'error'}
+        title={logoutResult?.success ? '退出登录成功' : '退出登录失败'}
+        message={logoutResult?.message ?? ''}
+      />
 
       {/* 保存结果弹框 */}
-      {showSaveDialog && saveResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-modal="true">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border border-gray-200 dark:border-neutral-800 animate-in fade-in zoom-in-95">
-            <Card className="border-0">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <BiSave className={saveResult.success ? 'text-green-500' : 'text-red-500'} />
-                  {saveResult.success ? '保存成功' : '保存失败'}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <p className="text-sm text-muted-foreground mb-4">{saveResult.message}</p>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    onClick={() => setShowSaveDialog(false)}
-                    className={`rounded-full px-4 ${saveResult.success ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white' : 'bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white'}`}
-                  >
-                    知道了
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
+      <StatusDialog
+        open={showSaveDialog}
+        onClose={() => setShowSaveDialog(false)}
+        tone={saveResult?.success ? 'success' : 'error'}
+        title={saveResult?.success ? '保存成功' : '保存失败'}
+        message={saveResult?.message ?? ''}
+      />
     </div>
   )
 }

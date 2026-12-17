@@ -2,8 +2,8 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   lang: 'zh-CN',
-  title: 'Get Jobs - AI 找工作助手',
-  description: '全平台自动投简历脚本，支持 Boss直聘、猎聘、智联、前程无忧、拉勾，内置 AI 岗位匹配与打招呼语生成。',
+  title: 'Get Jobs - 求职助手',
+  description: '全平台自动搜寻岗位并打招呼，支持 Boss直聘、猎聘、智联、前程无忧、拉勾。',
   
   // GitHub Pages 使用仓库路径，本地开发使用根路径。
   base: process.env.DOCS_BASE || (process.env.GITHUB_ACTIONS ? '/get_jobs/' : '/'),
@@ -88,7 +88,7 @@ export default defineConfig({
         text: '⚙️ 系统配置详解',
         items: [
           { text: '核心与各平台配置', link: '/guide/config' },
-          { text: 'AI 大模型与消息推送', link: '/guide/ai-and-push' }
+          { text: '固定打招呼语与消息推送', link: '/guide/ai-and-push' }
         ]
       },
       {

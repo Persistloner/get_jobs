@@ -4,16 +4,24 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import { createSSEWithBackoff } from '@/lib/sse'
 import { createPortal } from 'react-dom'
-import { BiBriefcase, BiSave, BiSearch, BiMap, BiMoney, BiBuilding, BiTime, BiBarChart, BiTrash, BiPlus, BiPlay, BiStop, BiLogOut, BiImage, BiUpload, BiZoomIn, BiX } from 'react-icons/bi'
+import { BiBriefcase, BiSearch, BiMoney, BiBuilding, BiTrash, BiPlus, BiImage, BiUpload, BiZoomIn, BiX } from 'react-icons/bi'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import PageHeader from '@/app/components/PageHeader'
+import PageLoader from '@/app/components/PageLoader'
+import OpenPlatformButton from '@/app/components/OpenPlatformButton'
+import StatusBadge from '@/app/components/StatusBadge'
+import StatusDialog from '@/app/components/StatusDialog'
+import ConfirmDialog from '@/app/components/ConfirmDialog'
 import AnalysisContent from '@/app/boss/analysis/AnalysisContent'
 import { API_BASE } from '@/lib/api'
+import { PLATFORM_BY_KEY } from '@/lib/navigation'
+import { Info, LogOut, Play, Save, Square } from 'lucide-react'
 
 interface BossConfig {
   id?: number
@@ -28,8 +36,6 @@ interface BossConfig {
   salary?: string
   scale?: string
   stage?: string
-  sayHi?: string
-  enableAi?: number
   sendImgResume?: number
   allowRepeatChat?: number
   repeatChatMessages?: string
@@ -656,73 +662,76 @@ export default function BossPage() {
   }
 
   if (loading) {
-    return <div className="flex items-center justify-center h-screen">加载中...</div>
+    return <PageLoader />
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={<BiBriefcase className="text-2xl" />}
-        title="Boss直聘配置"
-        subtitle="配置Boss直聘平台的求职参数"
-        iconClass="text-white"
-        accentBgClass="bg-teal-500"
+        platform={PLATFORM_BY_KEY.boss}
+        eyebrow="PLATFORM 01"
+        title="Boss直聘"
+        subtitle="配置求职参数，控制自动搜索与首次沟通"
+        status={
+          <>
+            <StatusBadge tone={checkingLogin ? 'off' : isLoggedIn ? 'idle' : 'warn'}>
+              {checkingLogin ? '检测登录中' : isLoggedIn ? '已登录' : '未登录'}
+            </StatusBadge>
+            <StatusBadge tone={isDelivering ? 'live' : 'off'} pulse={isDelivering}>
+              {isDelivering ? '运行中' : '待命'}
+            </StatusBadge>
+          </>
+        }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <OpenPlatformButton platform="boss" />
             {checkingLogin ? (
-              <Button size="sm" disabled className="rounded-full bg-gray-300 text-gray-600 cursor-not-allowed px-4 shadow">
-                <BiPlay className="mr-1" /> 检查登录中...
+              <Button size="sm" disabled>
+                检测登录中
               </Button>
             ) : !isLoggedIn ? (
-              <Button size="sm" disabled className="rounded-full bg-gray-300 text-gray-600 cursor-not-allowed px-4 shadow">
-                <BiPlay className="mr-1" /> 请先登录Boss
+              <Button size="sm" disabled>
+                请先登录 Boss
               </Button>
             ) : isDelivering ? (
-              <Button onClick={handleStopDelivery} size="sm" className="rounded-full bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-                <BiStop className="mr-1" /> 停止投递
+              <Button onClick={handleStopDelivery} size="sm" variant="destructive">
+                <Square strokeWidth={1.8} /> 停止投递
               </Button>
             ) : (
-              <Button onClick={handleStartDelivery} size="sm" className="rounded-full bg-gradient-to-r from-teal-500 to-green-500 hover:from-teal-600 hover:to-green-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-                <BiPlay className="mr-1" /> 开始投递
+              <Button onClick={handleStartDelivery} size="sm">
+                <Play strokeWidth={1.8} /> 开始投递
               </Button>
             )}
-            <Button onClick={() => setShowLogoutDialog(true)} size="sm" className="rounded-full bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-              <BiLogOut className="mr-1" /> 退出登录
+            <Button onClick={() => handleSave(false)} size="sm" variant="outline">
+              <Save strokeWidth={1.8} /> 保存配置
             </Button>
-            <Button onClick={() => handleSave(false)} size="sm" className="rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
-              <BiSave className="mr-1" /> 保存配置
+            <Button onClick={() => setShowLogoutDialog(true)} size="sm" variant="ghost">
+              <LogOut strokeWidth={1.8} /> 退出登录
             </Button>
           </div>
         }
       />
 
       <Tabs defaultValue="config" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList>
           <TabsTrigger value="config">平台配置</TabsTrigger>
           <TabsTrigger value="analytics">投递分析</TabsTrigger>
         </TabsList>
 
         <TabsContent value="config" className="space-y-6 mt-6">
           {/* 平台说明 */}
-          <Card className="animate-in fade-in slide-in-from-bottom-5 duration-700">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <BiBriefcase className="text-primary" />
-                Boss直聘平台说明
-              </CardTitle>
-              <CardDescription>登录与投递操作提示</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">请在浏览器标签页中登录 Boss 直聘平台，登录成功后系统会自动检测登录状态。</p>
-                <p className="text-sm text-muted-foreground">登录成功后，点击“开始投递”按钮启动自动投递任务。</p>
-                <p className="text-sm text-muted-foreground">点击“保存配置”按钮可手动保存当前登录相关信息到数据库。</p>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-5">
+            <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase text-muted-foreground">
+              <Info className="h-3.5 w-3.5" strokeWidth={1.6} />
+              使用说明
+            </span>
+            <p className="text-[12px] leading-5 text-muted-foreground">
+              在浏览器标签页完成登录后即可开始投递；保存配置会同步当前登录信息。
+            </p>
+          </div>
 
           {/* 投递行为 */}
-          <Card className="animate-in fade-in slide-in-from-bottom-5 duration-700">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BiImage className="text-primary" />
@@ -732,36 +741,19 @@ export default function BossPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                <div className="space-y-2 rounded-lg border bg-muted/20 p-4">
-                  <Label htmlFor="sayHi">自定义打招呼语</Label>
-                  <textarea
-                    id="sayHi"
-                    rows={4}
-                    value={config.sayHi ?? ''}
-                    onChange={event => setConfig(prev => ({ ...prev, sayHi: event.target.value }))}
-                    placeholder="请输入你的自我介绍和求职意向"
-                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm leading-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                  <p className="text-sm text-muted-foreground">用于首次沟通的默认打招呼语；启用 AI 时优先使用 AI 生成内容，未生成有效内容时使用此文本。重复沟通仍使用下方的逐行随机消息。修改后点击“保存配置”，下次启动投递生效。</p>
-                </div>
                 <div className="flex flex-col gap-4 rounded-lg border bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1">
                     <Label htmlFor="allowRepeatChat" className="text-base font-medium">向已沟通 Boss 再次发送消息</Label>
                     <p className="text-sm text-muted-foreground">
-                      开启后，遇到“继续沟通”会随机发送下方一行消息；关闭时跳过该岗位。首次沟通仍使用 AI 或默认打招呼语。
+                      开启后，遇到“继续沟通”会随机发送下方一行消息；关闭时跳过该岗位。首次沟通使用“固定打招呼语”页面配置的消息段。
                     </p>
                   </div>
-                  <button
+                  <Switch
                     id="allowRepeatChat"
-                    type="button"
-                    role="switch"
-                    aria-checked={config.allowRepeatChat === 1}
+                    checked={config.allowRepeatChat === 1}
+                    onCheckedChange={(checked) => setConfig(prev => ({ ...prev, allowRepeatChat: checked ? 1 : 0 }))}
                     aria-label="向已沟通 Boss 再次发送消息"
-                    onClick={() => setConfig(prev => ({ ...prev, allowRepeatChat: prev.allowRepeatChat === 1 ? 0 : 1 }))}
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${config.allowRepeatChat === 1 ? 'bg-primary' : 'bg-muted-foreground/40'}`}
-                  >
-                    <span aria-hidden="true" className={`pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform ${config.allowRepeatChat === 1 ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                  </button>
+                  />
                 </div>
                 <div className="space-y-2 rounded-lg border bg-muted/20 p-4">
                   <Label htmlFor="repeatChatMessages">重复沟通消息（每行一条）</Label>
@@ -848,32 +840,20 @@ export default function BossPage() {
                       <p className="text-xs text-amber-600">请先上传图片简历，再开启此选项。</p>
                     )}
                   </div>
-                  <button
+                  <Switch
                     id="sendImgResume"
-                    type="button"
-                    role="switch"
                     disabled={!resumeImage.exists}
-                    aria-checked={config.sendImgResume === 1}
+                    checked={config.sendImgResume === 1}
+                    onCheckedChange={(checked) => setConfig({ ...config, sendImgResume: checked ? 1 : 0 })}
                     aria-label="自动发送图片简历"
-                    onClick={() => setConfig({ ...config, sendImgResume: config.sendImgResume === 1 ? 0 : 1 })}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
-                      config.sendImgResume === 1 ? 'bg-primary' : 'bg-muted-foreground/40'
-                    } ${resumeImage.exists ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform ${
-                        config.sendImgResume === 1 ? 'translate-x-5' : 'translate-x-0.5'
-                      }`}
-                    />
-                  </button>
+                  />
                 </div>
               </div>
             </CardContent>
           </Card>
 
           {/* 搜索配置 */}
-          <Card className="animate-in fade-in slide-in-from-bottom-5 duration-700">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BiSearch className="text-primary" />
@@ -955,7 +935,7 @@ export default function BossPage() {
         </Card>
 
         {/* 薪资和经验 */}
-        <Card className="animate-in fade-in slide-in-from-bottom-6 duration-700">
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BiMoney className="text-primary" />
@@ -989,7 +969,7 @@ export default function BossPage() {
         </Card>
 
         {/* 公司要求 */}
-        <Card className="animate-in fade-in slide-in-from-bottom-7 duration-700">
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BiBuilding className="text-primary" />
@@ -1033,7 +1013,7 @@ export default function BossPage() {
         </Card>
 
         {/* 黑名单管理 */}
-        <Card className="animate-in fade-in slide-in-from-bottom-8 duration-700">
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BiSearch className="text-primary" />
@@ -1194,11 +1174,11 @@ export default function BossPage() {
           <button
             type="button"
             onClick={() => setShowResumePreview(false)}
-            className="fixed right-4 top-4 z-[101] inline-flex h-12 w-12 items-center justify-center rounded-full border-2 border-white bg-white text-3xl text-gray-900 shadow-[0_4px_20px_rgba(0,0,0,0.65)] transition duration-200 hover:border-red-500 hover:bg-red-500 hover:text-white hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/70 sm:right-6 sm:top-6"
+            className="fixed right-4 top-4 z-[101] grid h-10 w-10 place-items-center rounded-md border border-white/20 bg-black/60 text-xl text-white backdrop-blur transition-colors hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:right-6 sm:top-6"
             aria-label="关闭大图预览"
             title="关闭（Esc）"
           >
-            <BiX />
+            <BiX className="text-2xl" />
           </button>
           <div className="flex min-h-full items-start justify-center py-10">
             <Image
@@ -1218,95 +1198,36 @@ export default function BossPage() {
 
       {/* 统计卡片已移除 */}
       {/* 退出确认弹框 */}
-      {showLogoutDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border border-gray-200 dark:border-neutral-800 animate-in fade-in zoom-in-95">
-            <Card className="border-0">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <BiLogOut className="text-red-500" />
-                  确认退出登录
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <p className="text-sm text-muted-foreground mb-4">退出后将清除Cookie并切换为未登录状态。</p>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    variant="ghost"
-                    onClick={() => setShowLogoutDialog(false)}
-                    className="rounded-full px-4"
-                  >
-                    取消
-                  </Button>
-                  <Button
-                    onClick={async () => {
-                      await triggerLogout()
-                      setShowLogoutDialog(false)
-                    }}
-                    className="rounded-full bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white px-4"
-                  >
-                    确认退出
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={showLogoutDialog}
+        onClose={() => setShowLogoutDialog(false)}
+        onConfirm={async () => {
+          await triggerLogout()
+          setShowLogoutDialog(false)
+        }}
+        title="退出登录"
+        description="退出后将清除 Cookie 并切换为未登录状态。"
+        confirmLabel="确认退出"
+        tone="destructive"
+      />
 
       {/* 退出登录结果弹框 */}
-      {showLogoutResultDialog && logoutResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-modal="true">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border border-gray-200 dark:border-neutral-800 animate-in fade-in zoom-in-95">
-            <Card className="border-0">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <BiLogOut className={logoutResult.success ? 'text-green-500' : 'text-red-500'} />
-                  {logoutResult.success ? '退出登录成功' : '退出登录失败'}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <p className="text-sm text-muted-foreground mb-4">{logoutResult.message}</p>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    onClick={() => setShowLogoutResultDialog(false)}
-                    className={`rounded-full px-4 ${logoutResult.success ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white' : 'bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white'}`}
-                  >
-                    知道了
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
+      <StatusDialog
+        open={showLogoutResultDialog}
+        onClose={() => setShowLogoutResultDialog(false)}
+        tone={logoutResult?.success ? 'success' : 'error'}
+        title={logoutResult?.success ? '退出登录成功' : '退出登录失败'}
+        message={logoutResult?.message ?? ''}
+      />
 
       {/* 保存结果弹框 */}
-      {showSaveDialog && saveResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-modal="true">
-          <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-[92%] max-w-sm border border-gray-200 dark:border-neutral-800 animate-in fade-in zoom-in-95">
-            <Card className="border-0">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <BiSave className={saveResult.success ? 'text-green-500' : 'text-red-500'} />
-                  {saveResult.title ?? (saveResult.success ? '保存成功' : '保存失败')}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <p className="text-sm text-muted-foreground mb-4">{saveResult.message}</p>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    onClick={() => setShowSaveDialog(false)}
-                    className={`rounded-full px-4 ${saveResult.success ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white' : 'bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white'}`}
-                  >
-                    知道了
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
+      <StatusDialog
+        open={showSaveDialog}
+        onClose={() => setShowSaveDialog(false)}
+        tone={saveResult?.success ? 'success' : 'error'}
+        title={saveResult?.title ?? (saveResult?.success ? '保存成功' : '保存失败')}
+        message={saveResult?.message ?? ''}
+      />
     </div>
   )
 }
@@ -1437,30 +1358,41 @@ function MultiSelect({
         ref={buttonRef}
         type="button"
         onClick={() => { const next = !open; setOpen(next); if (!next) onClose?.() }}
-        className="flex h-10 w-full items-center justify-between rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,.25)] transition-all duration-200 hover:bg-white/15 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:ring-offset-0"
+        className="flex h-9 w-full items-center justify-between rounded-[5px] border border-input bg-surface px-3 text-[13px] leading-5 text-foreground transition-colors hover:border-border-strong focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
-        <span className="truncate text-sm">
+        <span className={`truncate ${selectedNames.length === 0 ? 'text-faint' : ''}`}>
           {selectedNames.length > 0 ? selectedNames.join('，') : (placeholder || '请选择')}
         </span>
-        <span className={`ml-2 text-xs text-muted-foreground transition-transform duration-200 ${open ? 'rotate-180' : ''}`}>▼</span>
+        <svg
+          className={`ml-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden="true"
+        >
+          <path d="M6 9l6 6 6-6" />
+        </svg>
       </button>
       {open && mounted && createPortal(
         <div
           ref={dropdownRef}
-          className="dropdown-panel p-2"
+          className="dropdown-panel"
           style={{
             top: `${dropdownPosition.top}px`,
             left: `${dropdownPosition.left}px`,
             width: `${dropdownPosition.width}px`,
           }}
         >
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-0.5">
             {options.map((opt) => {
               const checked = selected.includes(opt.code)
               return (
                 <div
                   key={opt.id}
-                  className={`group inline-flex items-center justify-between gap-3 rounded-full px-3 py-2 cursor-pointer transition-all border ${checked ? 'border-teal-300/60 bg-gradient-to-r from-teal-500/12 to-cyan-500/12 text-teal-900 dark:text-teal-200 shadow' : 'border-white/20 bg-white/8 text-foreground hover:bg-white/12'}`}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-2 transition-colors ${
+                    checked ? 'bg-accent-soft text-foreground' : 'text-foreground-2 hover:bg-surface-3 hover:text-foreground'
+                  }`}
                   onClick={(e) => {
                     console.log('[MultiSelect] div 被点击', {
                       optionCode: opt.code,
@@ -1471,8 +1403,14 @@ function MultiSelect({
                   }}
                 >
                   <span className="flex items-center gap-3">
-                    <span className={`inline-flex h-4 w-4 items-center justify-center rounded-md border border-white/30 bg-white/10 shadow-inner transition-all ${checked ? 'bg-teal-400/60 border-teal-300/80' : ''}`}></span>
-                    <span className="text-sm truncate">{opt.name}</span>
+                    <span className={`grid h-3.5 w-3.5 place-items-center rounded-[2px] border transition-colors ${checked ? 'border-accent bg-accent' : 'border-border-strong bg-surface'}`}>
+                      {checked && (
+                        <svg className="h-2.5 w-2.5 text-accent-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.6} d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
+                    </span>
+                    <span className="truncate text-[12px]">{opt.name}</span>
                   </span>
                 </div>
               )

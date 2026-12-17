@@ -14,48 +14,92 @@ const config: Config = {
       center: true,
       padding: "2rem",
       screens: {
-        "2xl": "1400px",
+        "2xl": "1320px",
       },
     },
     extend: {
       fontFamily: {
-        sans: ['Microsoft YaHei', 'sans-serif'],
+        sans: [
+          "var(--font-geist-sans)",
+          "Segoe UI Variable Text",
+          "Segoe UI",
+          "PingFang SC",
+          "HarmonyOS Sans SC",
+          "Microsoft YaHei UI",
+          "Microsoft YaHei",
+          "sans-serif",
+        ],
+        mono: [
+          "var(--font-geist-mono)",
+          "Cascadia Mono",
+          "SFMono-Regular",
+          "Consolas",
+          "Liberation Mono",
+          "monospace",
+        ],
       },
       colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
+        background: "var(--background)",
+        foreground: "var(--foreground)",
+        "foreground-2": "var(--foreground-2)",
+        faint: "var(--faint-foreground)",
+        surface: "var(--surface)",
+        "surface-2": "var(--surface-2)",
+        "surface-3": "var(--surface-3)",
+        "surface-inset": "var(--surface-inset)",
+        border: "var(--border)",
+        "border-strong": "var(--border-strong)",
+        input: "var(--input)",
+        ring: "var(--ring)",
         primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
+          DEFAULT: "var(--primary)",
+          foreground: "var(--primary-foreground)",
         },
         secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
+          DEFAULT: "var(--surface-3)",
+          foreground: "var(--foreground)",
         },
         muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
+          DEFAULT: "var(--surface-3)",
+          foreground: "var(--muted-foreground)",
         },
         accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
+          DEFAULT: "var(--accent)",
+          soft: "var(--accent-soft)",
+          foreground: "var(--accent-foreground)",
         },
+        destructive: {
+          DEFAULT: "var(--destructive)",
+          foreground: "var(--destructive-foreground)",
+          soft: "var(--destructive-soft)",
+        },
+        success: "var(--success)",
+        warning: "var(--warning)",
         popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
+          DEFAULT: "var(--surface)",
+          foreground: "var(--foreground)",
         },
         card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
+          DEFAULT: "var(--surface)",
+          foreground: "var(--foreground)",
         },
-        // Solid Next.js 模板颜色
+        platform: {
+          boss: "var(--platform-boss)",
+          liepin: "var(--platform-liepin)",
+          "51job": "var(--platform-51job)",
+          zhilian: "var(--platform-zhilian)",
+        },
+        chart: {
+          1: "var(--chart-1)",
+          2: "var(--chart-2)",
+          3: "var(--chart-3)",
+          4: "var(--chart-4)",
+          5: "var(--chart-5)",
+          6: "var(--chart-6)",
+          grid: "var(--chart-grid)",
+        },
+
+        /* Legacy template colors */
         stroke: "var(--color-stroke)",
         strokedark: "var(--color-strokedark)",
         hoverdark: "var(--color-hoverdark)",
@@ -79,36 +123,39 @@ const config: Config = {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
-      // Solid Next.js 阴影系统
       boxShadow: {
-        'solid-l': '0px 10px 120px 0px rgba(45, 74, 170, 0.1)',
-        'solid-2': '0px 2px 10px rgba(122, 135, 167, 0.05)',
-        'solid-3': '0px 6px 90px rgba(8, 14, 40, 0.04)',
-        'solid-4': '0px 6px 90px rgba(8, 14, 40, 0.1)',
-        'solid-5': '0px 8px 24px rgba(45, 74, 170, 0.08)',
-        'solid-6': '0px 8px 24px rgba(10, 16, 35, 0.08)',
-        'solid-7': '0px 30px 50px rgba(45, 74, 170, 0.1)',
-        'solid-8': '0px 12px 120px rgba(45, 74, 170, 0.06)',
-        'solid-9': '0px 12px 30px rgba(45, 74, 170, 0.06)',
-        'solid-10': '0px 8px 30px rgba(45, 74, 170, 0.06)',
-        'solid-11': '0px 6px 20px rgba(45, 74, 170, 0.05)',
-        'solid-12': '0px 2px 10px rgba(0, 0, 0, 0.05)',
-        'solid-13': '0px 2px 19px rgba(0, 0, 0, 0.05)',
+        panel: "0 1px 0 0 color-mix(in srgb, var(--foreground) 3%, transparent)",
+        float:
+          "0 24px 60px -24px color-mix(in srgb, var(--foreground) 38%, transparent), 0 2px 8px -2px color-mix(in srgb, var(--foreground) 12%, transparent)",
+        pop: "0 12px 32px -16px color-mix(in srgb, var(--foreground) 32%, transparent)",
+        focus: "0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent)",
+        "solid-l": "0px 10px 120px 0px rgba(45, 74, 170, 0.1)",
+        "solid-2": "0px 2px 10px rgba(122, 135, 167, 0.05)",
+        "solid-3": "0px 6px 90px rgba(8, 14, 40, 0.04)",
+        "solid-4": "0px 6px 90px rgba(8, 14, 40, 0.1)",
+        "solid-5": "0px 8px 24px rgba(45, 74, 170, 0.08)",
+        "solid-6": "0px 8px 24px rgba(10, 16, 35, 0.08)",
+        "solid-7": "0px 30px 50px rgba(45, 74, 170, 0.1)",
+        "solid-8": "0px 12px 120px rgba(45, 74, 170, 0.06)",
+        "solid-9": "0px 12px 30px rgba(45, 74, 170, 0.06)",
+        "solid-10": "0px 8px 30px rgba(45, 74, 170, 0.06)",
+        "solid-11": "0px 6px 20px rgba(45, 74, 170, 0.05)",
+        "solid-12": "0px 2px 10px rgba(0, 0, 0, 0.05)",
+        "solid-13": "0px 2px 19px rgba(0, 0, 0, 0.05)",
       },
-      // Solid Next.js 自定义间距
       spacing: {
-        '7.5': '1.875rem',    // 30px
-        '12.5': '3.125rem',   // 50px
-        '15': '3.75rem',      // 60px
-        '17.5': '4.375rem',   // 70px
-        '20': '5rem',         // 80px
-        '22.5': '5.625rem',   // 90px
-        '25': '6.25rem',      // 100px
-        '27.5': '6.875rem',   // 110px
-        '30': '7.5rem',       // 120px
-        '35': '8.75rem',      // 140px
-        '40': '10rem',        // 160px
-        '46': '11.5rem',      // 184px
+        "7.5": "1.875rem",
+        "12.5": "3.125rem",
+        "15": "3.75rem",
+        "17.5": "4.375rem",
+        "20": "5rem",
+        "22.5": "5.625rem",
+        "25": "6.25rem",
+        "27.5": "6.875rem",
+        "30": "7.5rem",
+        "35": "8.75rem",
+        "40": "10rem",
+        "46": "11.5rem",
       },
       keyframes: {
         "accordion-down": {
@@ -119,10 +166,20 @@ const config: Config = {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        "signal-ping": {
+          "0%": { transform: "scale(0.6)", opacity: "0.55" },
+          "70%, 100%": { transform: "scale(1.9)", opacity: "0" },
+        },
+        "scan-line": {
+          "0%": { transform: "translateY(-100%)" },
+          "100%": { transform: "translateY(400%)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "signal-ping": "signal-ping 2.4s ease-out infinite",
+        "scan-line": "scan-line 4.5s linear infinite",
       },
     },
   },

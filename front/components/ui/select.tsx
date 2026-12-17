@@ -1,5 +1,6 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
+import { Check, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 type OptionItem = { value: string; label: React.ReactNode }
@@ -23,78 +24,55 @@ const Select = React.forwardRef<HTMLDivElement, SelectProps>(
     const dropdownRef = React.useRef<HTMLDivElement>(null)
     const [dropdownPosition, setDropdownPosition] = React.useState({ top: 0, left: 0, width: 0 })
 
-    // 确保组件已挂载（解决 SSR 问题）
-    React.useEffect(() => {
-      setMounted(true)
-    }, [])
+    React.useEffect(() => setMounted(true), [])
 
     const options = React.useMemo<OptionItem[]>(() => {
       return React.Children.toArray(children)
-        .filter((c) => React.isValidElement(c) && (c as any).type === 'option')
-        .map((c: any) => ({ value: String(c.props.value ?? c.props.children), label: c.props.children }))
+        .filter((child) => React.isValidElement(child) && (child as any).type === "option")
+        .map((child: any) => ({
+          value: String(child.props.value ?? child.props.children),
+          label: child.props.children,
+        }))
     }, [children])
 
-    const selected = options.find((o) => String(value ?? '') === String(o.value))
+    const selected = options.find((option) => String(value ?? "") === String(option.value))
 
-    const emitChange = (val: string) => onChange?.({ target: { value: val } } as any)
+    const emitChange = (nextValue: string) => onChange?.({ target: { value: nextValue } } as any)
 
-    // 计算下拉框位置
     const updatePosition = React.useCallback(() => {
-      if (buttonRef.current) {
-        const rect = buttonRef.current.getBoundingClientRect()
-        setDropdownPosition({
-          top: rect.bottom + 8,
-          left: rect.left,
-          width: rect.width,
-        })
-      }
+      if (!buttonRef.current) return
+      const rect = buttonRef.current.getBoundingClientRect()
+      setDropdownPosition({ top: rect.bottom + 6, left: rect.left, width: rect.width })
     }, [])
 
-    // 打开时计算位置
     React.useEffect(() => {
-      if (open) {
-        updatePosition()
-        // 监听滚动和窗口大小变化，更新位置
-        const handleUpdate = () => updatePosition()
-        window.addEventListener('scroll', handleUpdate, true)
-        window.addEventListener('resize', handleUpdate)
-        return () => {
-          window.removeEventListener('scroll', handleUpdate, true)
-          window.removeEventListener('resize', handleUpdate)
-        }
+      if (!open) return
+      updatePosition()
+      const handleUpdate = () => updatePosition()
+      window.addEventListener("scroll", handleUpdate, true)
+      window.addEventListener("resize", handleUpdate)
+      return () => {
+        window.removeEventListener("scroll", handleUpdate, true)
+        window.removeEventListener("resize", handleUpdate)
       }
     }, [open, updatePosition])
 
-    // 点击外部关闭下拉框
     React.useEffect(() => {
+      if (!open) return
       const handleClickOutside = (event: MouseEvent) => {
         const target = event.target as Node
-        // 检查点击是否在按钮或下拉框内
-        const clickedButton = wrapperRef.current?.contains(target)
-        const clickedDropdown = dropdownRef.current?.contains(target)
-
-        if (!clickedButton && !clickedDropdown) {
+        if (!wrapperRef.current?.contains(target) && !dropdownRef.current?.contains(target)) {
           setOpen(false)
         }
       }
-
       const handleEscape = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') {
-          setOpen(false)
-        }
+        if (event.key === "Escape") setOpen(false)
       }
-
-      if (open) {
-        // 使用 setTimeout 确保 DOM 已更新
-        setTimeout(() => {
-          document.addEventListener('mousedown', handleClickOutside)
-          document.addEventListener('keydown', handleEscape)
-        }, 0)
-      }
-
+      document.addEventListener("mousedown", handleClickOutside)
+      document.addEventListener("keydown", handleEscape)
       return () => {
-        document.removeEventListener('mousedown', handleClickOutside)
-        document.removeEventListener('keydown', handleEscape)
+        document.removeEventListener("mousedown", handleClickOutside)
+        document.removeEventListener("keydown", handleEscape)
       }
     }, [open])
 
@@ -106,18 +84,23 @@ const Select = React.forwardRef<HTMLDivElement, SelectProps>(
             id={id as string}
             type="button"
             disabled={disabled}
-            onClick={() => setOpen((v) => !v)}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            onClick={() => setOpen((current) => !current)}
             className={cn(
-              "flex h-10 w-full rounded-full px-4 py-2 text-sm pr-8",
-              "border border-white/40 bg-white/5 shadow-[inset_0_1px_0_rgba(255,255,255,.25)]",
-              "transition-all duration-200 hover:bg-white/10 hover:shadow-md",
-              disabled ? "cursor-not-allowed opacity-50" : "focus:outline-none focus:ring-2 focus:ring-emerald-400/40 focus:border-emerald-300/60",
-              // 自定义箭头（浅灰）
-              "bg-[url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"%23a1a1aa\" stroke-width=\"2\"><path d=\"M6 9l6 6 6-6\"/></svg>')] bg-no-repeat bg-[length:16px_16px] bg-[position:right_12px_center]",
-              className
+              "flex h-9 w-full items-center rounded-[5px] border border-input bg-surface px-3 py-2 text-left text-[13px] leading-5 text-foreground transition-colors",
+              "hover:border-border-strong focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+              disabled && "cursor-not-allowed opacity-50",
+              className,
             )}
           >
-            <span className="truncate text-sm">{selected ? selected.label : (placeholder ?? '')}</span>
+            <span className={cn("truncate", !selected && "text-faint")}>
+              {selected ? selected.label : (placeholder ?? "")}
+            </span>
+            <ChevronDown
+              className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+              strokeWidth={1.6}
+            />
           </button>
 
           {open && mounted && createPortal(
@@ -130,36 +113,34 @@ const Select = React.forwardRef<HTMLDivElement, SelectProps>(
                 width: `${dropdownPosition.width}px`,
               }}
             >
-              <ul className="py-1">
-                {options.map((o) => {
-                  const active = String(value ?? '') === String(o.value)
+              <ul>
+                {options.map((option) => {
+                  const active = String(value ?? "") === String(option.value)
                   return (
                     <li
-                      key={String(o.value)}
+                      key={String(option.value)}
                       className={cn(
-                        "group flex items-center justify-between gap-3 px-3 py-2 cursor-pointer transition-all border-b border-white/12 last:border-b-0",
-                        active ? "bg-gradient-to-r from-emerald-500/12 to-cyan-500/12" : "hover:bg-white/12"
+                        "flex cursor-pointer items-center justify-between gap-3 rounded-[3px] px-2.5 py-2 text-[13px] transition-colors",
+                        active ? "bg-accent-soft text-foreground" : "text-foreground-2 hover:bg-surface-3 hover:text-foreground",
                       )}
                       onClick={() => {
-                        emitChange(String(o.value))
+                        emitChange(String(option.value))
                         setOpen(false)
                       }}
                     >
-                      <span className="flex items-center gap-3">
-                        <span className={cn("inline-flex h-4 w-4 items-center justify-center rounded-md border border-white/30 bg-white/10 shadow-inner transition-all", active && "bg-emerald-400/60 border-emerald-300/80")}></span>
-                        <span className="text-sm truncate">{o.label}</span>
-                      </span>
+                      <span className="truncate">{option.label}</span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />}
                     </li>
                   )
                 })}
               </ul>
             </div>,
-            document.body
+            document.body,
           )}
         </div>
       </div>
     )
-  }
+  },
 )
 Select.displayName = "Select"
 

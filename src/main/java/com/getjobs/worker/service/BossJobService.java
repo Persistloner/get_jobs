@@ -47,7 +47,7 @@ public class BossJobService implements JobPlatformService {
             // 浏览器可能已经被关掉（手动关窗口 / Chrome 崩溃），这时各字段仍非空，
             // 但每个操作都会抛 TargetClosedError。先确保浏览器可用，必要时重新拉起。
             progressCallback.accept(JobProgressMessage.info(PLATFORM, "检查浏览器状态..."));
-            playwrightManager.ensureReady();
+            playwrightManager.ensurePlatformReady(PLATFORM);
 
             // 获取Boss页面实例
             Page page = playwrightManager.getBossPage();
@@ -72,6 +72,10 @@ public class BossJobService implements JobPlatformService {
 
             // 加载配置（统一从 boss_config 专表读取）
             BossConfig config = configService.getBossConfig();
+            if (config == null || config.getGreetingMessages() == null || config.getGreetingMessages().isEmpty()) {
+                progressCallback.accept(JobProgressMessage.error(PLATFORM, "请先在固定话术配置中填写至少一段首次沟通消息"));
+                return;
+            }
             progressCallback.accept(JobProgressMessage.info(PLATFORM, "配置加载成功"));
 
             progressCallback.accept(JobProgressMessage.info(PLATFORM, "开始投递任务..."));

@@ -1,7 +1,5 @@
 package com.getjobs.worker.boss;
 
-import com.getjobs.application.entity.AiEntity;
-import com.getjobs.application.service.AiService;
 import com.getjobs.application.service.BossResumeImageService;
 import com.getjobs.application.service.BossService;
 import com.getjobs.worker.utils.Job;
@@ -50,7 +48,6 @@ public class Boss {
     @Setter
     private BossConfig config;
     private final BossService bossService;
-    private final AiService aiService;
     private final BossResumeImageService bossResumeImageService;
     private Set<String> blackCompanies;
     private Set<String> blackRecruiters;
@@ -79,6 +76,8 @@ public class Boss {
     private static final double LOAD_STATE_TIMEOUT = 10_000;
     /** 图片选择完成后，等待聊天区出现本人图片消息的最长时间 */
     private static final int IMAGE_SEND_CONFIRM_TIMEOUT_SECONDS = 45;
+    /** 点击文本发送后，等待本人聊天记录确认的最长时间 */
+    private static final int TEXT_SEND_CONFIRM_TIMEOUT_SECONDS = 10;
 
     /**
      * 进度回调接口
@@ -1092,55 +1091,48 @@ public class Boss {
             }
             Locator inputLocator = chat.input();
 
-            // 5. AI智能生成打招呼语
-            String aiMessage = null;
-            if (!repeatChat && Boolean.TRUE.equals(config.getEnableAI())) {
-                String jd = job.getJobInfo();
-                if (jd != null && !jd.isEmpty()) {
-                    AiMessageDecision decision = generateAiMessage(keyword, job.getJobName(), jd);
-                    if (decision.skipCurrentJob()) {
-                        log.info("AI返回false，跳过当前岗位投递 | 公司：{} | 岗位：{}",
-                                job.getCompanyName(), job.getJobName());
-                        if (progressCallback != null) {
-                            progressCallback.accept("AI判断不匹配，跳过当前岗位：" + job.getJobName(), 0, 0);
-                        }
-                        try { detailPage.close(); } catch (Exception ignore) {}
-                        return false;
-                    }
-                    aiMessage = decision.message();
-                }
-            }
-            String message = repeatChat ? repeatMessage : (isValidString(aiMessage) ? aiMessage : config.getSayHi());
-
-            // 6. 输入打招呼语
+            // 5. 输入固定打招呼语。首次沟通按配置顺序逐段发送；继续沟通仍发送一条随机消息。
             Locator input = inputLocator.first();
-            input.click();
-            Object tagObj = input.evaluate("el => el.tagName.toLowerCase()");
-            if (tagObj instanceof String && ((String) tagObj).equals("textarea")) {
-                input.fill(message);
-            } else {
-                // 对 contenteditable 节点写入文本并派发 input 事件
-                input.evaluate("(el, msg) => { el.innerText = msg; el.dispatchEvent(new Event('input')); }", message);
-            }
-
-            // 7. 点击发送按钮（div.send-message 或 button.btn-send）
             Locator sendText = detailPage.locator("div.send-message, button[type='send'].btn-send, button.btn-send");
             boolean sendSuccess = false;
-            if (sendText.count() > 0) {
-                sendText.first().click();
-                PlaywrightUtil.sleep(1);
-                sendSuccess = true;
+            List<String> messages = repeatChat ? List.of(repeatMessage) : config.getGreetingMessages();
+            if (messages == null || messages.isEmpty() || messages.stream().anyMatch(message -> !isValidString(message))) {
+                log.warn("固定打招呼语为空或包含空段，跳过岗位：{}", job.getJobName());
             } else {
-                log.warn("未找到发送按钮，自动跳过！岗位：{}", job.getJobName());
+                int sentCount = 0;
+                for (int messageIndex = 0; messageIndex < messages.size(); messageIndex++) {
+                    String message = messages.get(messageIndex);
+                    if (shouldStopCallback != null && Boolean.TRUE.equals(shouldStopCallback.get())) {
+                        log.info("停止指令已触发，结束发送打招呼语 | 公司：{} | 岗位：{}", job.getCompanyName(), job.getJobName());
+                        break;
+                    }
+                    try {
+                        if (sendText.count() == 0) {
+                            log.warn("未找到发送按钮，自动跳过！岗位：{}", job.getJobName());
+                            break;
+                        }
+                        if (!BossTextMessageSender.send(detailPage, input, sendText.first(), message,
+                                TEXT_SEND_CONFIRM_TIMEOUT_SECONDS * 1_000L)) {
+                            log.warn("第{}段打招呼语未确认发送，停止当前岗位剩余消息：{}",
+                                    messageIndex + 1, job.getJobName());
+                            break;
+                        }
+                        sentCount++;
+                    } catch (Exception e) {
+                        log.warn("发送第{}段打招呼语失败，停止当前岗位剩余消息：{}", messageIndex + 1, e.getMessage());
+                        break;
+                    }
+                }
+                sendSuccess = sentCount == messages.size();
             }
 
-            // 8. 发送图片简历（可选）
+            // 6. 发送图片简历（可选）
             boolean imgResume = false;
             if (sendSuccess && Boolean.TRUE.equals(config.getSendImgResume())) {
                 imgResume = sendImageResume(detailPage);
             }
 
-            log.info("投递完成 | 公司：{} | 岗位：{} | 薪资：{} | 招呼语：{} | 图片简历：{}", job.getCompanyName(), job.getJobName(), job.getSalary(), message, imgResume ? "已发送" : "未发送");
+            log.info("投递完成 | 公司：{} | 岗位：{} | 薪资：{} | 招呼语段数：{} | 图片简历：{}", job.getCompanyName(), job.getJobName(), job.getSalary(), messages == null ? 0 : messages.size(), imgResume ? "已发送" : "未发送");
 
             // 9. 关闭新打开的详情页
             try {
@@ -1689,51 +1681,6 @@ public class Boss {
             }
         }
         return false;// 如果没有找到，返回 false
-    }
-
-    /** AI 生成结果：skipCurrentJob=true 表示只跳过当前岗位，不影响同企业的其他岗位。 */
-    private record AiMessageDecision(boolean skipCurrentJob, String message) {}
-
-    private AiMessageDecision generateAiMessage(String keyword, String jobName, String jd) {
-        AiEntity aiConfig = aiService.getAiConfig();
-        String introduce = (aiConfig != null && aiConfig.getIntroduce() != null) ? aiConfig.getIntroduce() : "";
-        String prompt = (aiConfig != null) ? aiConfig.getPrompt() : null;
-
-        String requestMessage = (prompt != null)
-                ? String.format(prompt, introduce, keyword, jobName, jd, config.getSayHi())
-                : buildDefaultPrompt(introduce, keyword, jobName, jd);
-
-        try {
-            String result = aiService.sendRequest(requestMessage);
-            if (result == null) {
-                return new AiMessageDecision(false, config.getSayHi());
-            }
-            if (isAiRejectResponse(result)) {
-                return new AiMessageDecision(true, null);
-            }
-            return new AiMessageDecision(false, result);
-        } catch (Exception e) {
-            log.warn("AI请求失败，使用原有打招呼语: {}", e.getMessage());
-            return new AiMessageDecision(false, config.getSayHi());
-        }
-    }
-
-    /**
-     * 只把独立的 false（允许引号、反引号和常见句末标点）识别为拒绝，
-     * 避免正常招呼语中偶然出现 false 字样时误跳过企业。
-     */
-    private boolean isAiRejectResponse(String result) {
-        return result != null
-                && result.trim().matches("(?i)^[*`'\"\\s]*false[*`'\"。.!！\\s]*$");
-    }
-
-    private String buildDefaultPrompt(String introduce, String keyword, String jobName, String jd) {
-        return "请基于以下信息生成简洁友好的中文打招呼语，不超过60字：\n" +
-                "个人介绍：" + introduce + "\n" +
-                "关键词：" + keyword + "\n" +
-                "职位名称：" + jobName + "\n" +
-                "职位描述：" + jd + "\n" +
-                "参考语：" + config.getSayHi();
     }
 
     private Integer[] parseSalaryRange(String salaryText) {

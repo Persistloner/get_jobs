@@ -43,6 +43,43 @@ public class PlaywrightController {
         return ResponseEntity.ok(status);
     }
 
+    /** Bring a platform's persistent automation tab to the foreground for login. */
+    @GetMapping("/open-platform")
+    public ResponseEntity<Map<String, Object>> openPlatform(@RequestParam String platform) {
+        try {
+            String url = playwrightManager.openPlatform(platform);
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "platform", platform,
+                    "url", url
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", e.getMessage()
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of(
+                    "success", false,
+                    "message", openPlatformErrorMessage(e)
+            ));
+        }
+    }
+
+    private String openPlatformErrorMessage(Exception error) {
+        String message = error.getMessage();
+        if (message != null && (message.contains("TargetClosed")
+                || message.contains("context or browser has been closed")
+                || message.contains("页面已关闭"))) {
+            return "浏览器窗口已关闭，系统正在重建，请稍后再试。";
+        }
+        if (message == null || message.isBlank()) {
+            return "打开招聘网站失败，请检查后端服务。";
+        }
+        int lineBreak = message.indexOf('\n');
+        return "打开招聘网站失败：" + (lineBreak >= 0 ? message.substring(0, lineBreak) : message);
+    }
+
     /**
      * 指纹自检：确认当前浏览器有没有暴露自动化特征。
      * <p>

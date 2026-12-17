@@ -1,12 +1,15 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import PageHeader from "@/app/components/PageHeader"
 import { BiRefresh, BiDownload, BiBarChart, BiLineChart, BiPieChart, BiBriefcase } from "react-icons/bi"
+import { platformFromPath } from "@/lib/navigation"
+import { CHART_COLORS, chartOptions, styleChartDataset } from "@/lib/chart-theme"
 
 type NameValue = { name: string; value: number }
 type BucketValue = { bucket: string; value: number }
@@ -57,11 +60,9 @@ type PagedResult51 = {
 }
 
 import { API_BASE } from "@/lib/api"
-const CATEGORY_COLORS = [
-  "#3b82f6","#10b981","#f59e0b","#ef4444","#6366f1","#22c55e","#fb7185","#a78bfa","#f97316","#06b6d4"
-]
+const CATEGORY_COLORS = CHART_COLORS
 
-function ChartCanvas({ type, labels, data, title, color = "#3b82f6", colors }:{ type:"pie"|"bar"|"line"; labels:string[]; data:number[]; title?:string; color?:string; colors?:string[] }) {
+function ChartCanvas({ type, labels, data, title, color = "#2f66d8", colors }:{ type:"pie"|"bar"|"line"; labels:string[]; data:number[]; title?:string; color?:string; colors?:string[] }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const chartRef = useRef<any | null>(null)
   const toSolid = (hex:string)=>hex
@@ -77,18 +78,20 @@ function ChartCanvas({ type, labels, data, title, color = "#3b82f6", colors }:{ 
     const ctx = canvasRef.current?.getContext("2d"); if (!ctx) return
     if (chartRef.current){ chartRef.current.destroy(); chartRef.current=null }
     let cancelled=false
-    const pieColorsBase=["#3b82f6","#10b981","#f59e0b","#ef4444","#6366f1","#22c55e","#fb7185","#a78bfa","#f97316","#06b6d4"]
-    const backgroundColor = (()=>{ if (type==="pie"){ const arr=(colors&&colors.length?colors:pieColorsBase).slice(0,labels.length); return arr } if (type==="bar"&&colors&&colors.length){ return colors.slice(0,data.length).map(c=>toSolid(c)) } return toSolid(color ?? "#3b82f6") })()
+    const pieColorsBase=CHART_COLORS
+    const backgroundColor = (()=>{ if (type==="pie"){ const arr=(colors&&colors.length?colors:pieColorsBase).slice(0,labels.length); return arr } if (type==="bar"&&colors&&colors.length){ return colors.slice(0,data.length).map(c=>toSolid(c)) } return toSolid(color ?? "#2f66d8") })()
     const borderColor = (()=>{ if (type==="pie") return undefined; if (type==="bar"&&colors&&colors.length) return colors.slice(0,data.length); return color })()
     const dataset:any = { label:title||"", data, backgroundColor, borderColor }
-    if (type==="line"){ dataset.fill=false; dataset.pointBackgroundColor=toSolid(color); dataset.pointBorderColor=toSolid(color) }
-    ;(async()=>{ try{ const Chart = await ensureChart(); if (cancelled) return; chartRef.current = new Chart(ctx,{ type, data:{ labels, datasets:[dataset] }, options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display: type==="pie" }, title:{ display:!!title, text:title } }, scales: type!=="pie" ? { x:{ ticks:{ autoSkip:true } }, y:{ beginAtZero:true } } : undefined } }) }catch(e){ console.error("Failed to create chart:",e) } })()
+    styleChartDataset(dataset,type,toSolid(color))
+    ;(async()=>{ try{ const Chart = await ensureChart(); if (cancelled) return; chartRef.current = new Chart(ctx,{ type, data:{ labels, datasets:[dataset] }, options: chartOptions(type,title) }) }catch(e){ console.error("Failed to create chart:",e) } })()
     return ()=>{ cancelled=true; if (chartRef.current){ chartRef.current.destroy(); chartRef.current=null } }
   },[type,labels,data,title,color,colors])
   return <canvas ref={canvasRef} className="w-full h-64" />
 }
 
 export default function AnalysisContent({ showHeader = false }:{ showHeader?: boolean }) {
+  const pathname = usePathname()
+  const platform = platformFromPath(pathname)
   const [stats,setStats]=useState<StatsResponse|null>(null)
   const [loadingStats,setLoadingStats]=useState(true)
   const [items,setItems]=useState<Job51Item[]>([])
@@ -177,13 +180,21 @@ export default function AnalysisContent({ showHeader = false }:{ showHeader?: bo
   return (
     <div className="space-y-8">
       {showHeader && (
-        <PageHeader title="51job 投递分析" subtitle="基于 job51_data 表的统计图与列表分析" icon={<BiBarChart size={28} />} />
+        <PageHeader
+          platform={platform ?? undefined}
+          eyebrow="ANALYTICS"
+          title={`${platform?.name ?? "51job"} 投递分析`}
+          subtitle="投递结果、岗位分布与明细数据"
+        />
       )}
 
       {/* KPI 卡片 */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border md:grid-cols-4">
         {kpiCards.map((c,idx)=> (
-          <Card key={idx} className="border"><CardHeader><CardTitle className="text-sm">{c.title}</CardTitle><CardDescription className="text-xl font-semibold">{c.value}</CardDescription></CardHeader></Card>
+          <div key={idx} className="bg-surface p-4">
+            <div className="font-mono text-[10px] uppercase leading-none text-muted-foreground">{c.title}</div>
+            <div className="mt-2.5 font-mono text-[26px] font-medium leading-none tabular-nums text-foreground">{c.value}</div>
+          </div>
         ))}
       </div>
 
@@ -195,11 +206,13 @@ export default function AnalysisContent({ showHeader = false }:{ showHeader?: bo
               <CardTitle className="text-base">筛选与操作</CardTitle>
               <CardDescription>按状态、地区、经验、学历与薪资区间过滤列表</CardDescription>
             </div>
-            <div className="flex flex-wrap gap-3 rounded-full px-3 py-2 border border-white/20 bg-white/5 backdrop-blur-md shadow-sm">
+            <div className="flex flex-wrap gap-1.5">
               {statusOptions.map(s=> (
-                <label key={s} className={`group inline-flex items-center gap-2 text-sm rounded-full px-3 py-1.5 transition-all border backdrop-blur-sm ${statuses.includes(s)?"border-cyan-300/60 bg-gradient-to-r from-cyan-500/15 to-violet-500/15 text-cyan-900 dark:text-cyan-200 shadow":"border-white/20 bg-white/8 text-foreground/80 hover:bg-white/12"}`}>
+                <label key={s} className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 text-[11px] transition-colors ${statuses.includes(s)?"border-accent/50 bg-accent-soft text-foreground":"border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground"}`}>
                   <input type="checkbox" checked={statuses.includes(s)} onChange={(e)=>{ setStatuses(prev=> e.target.checked ? Array.from(new Set([...prev,s])) : prev.filter(x=>x!==s) ) }} className="sr-only peer" />
-                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-md border border-white/30 bg-white/10 shadow-inner transition-all peer-checked:bg-cyan-400/60 peer-checked:border-cyan-300/80"></span>
+                  <span className={`grid h-3 w-3 place-items-center rounded-[2px] border ${statuses.includes(s)?"border-accent bg-accent":"border-border-strong bg-surface"}`}>
+                    {statuses.includes(s) && <svg viewBox="0 0 10 10" className="h-2 w-2" aria-hidden="true"><path d="M2 5.2 4.1 7.3 8 3" fill="none" stroke="#14180f" strokeWidth="1.4"/></svg>}
+                  </span>
                   {s}
                 </label>
               ))}
@@ -217,8 +230,8 @@ export default function AnalysisContent({ showHeader = false }:{ showHeader?: bo
           </div>
           <div className="mt-4 flex gap-3">
             <Button onClick={async()=>{ await loadList(1,size); await loadStats() }} disabled={loadingList}><BiBarChart className="mr-2" /> 应用筛选</Button>
-            <Button variant="success" onClick={exportCSV} disabled={exporting}><BiDownload className="mr-2" /> {exporting?"导出中...":"导出CSV"}</Button>
-            <Button variant="outline" onClick={onReload} disabled={reloading}><BiRefresh className="mr-2" /> 刷新数据</Button>
+            <Button variant="outline" onClick={exportCSV} disabled={exporting}><BiDownload className="mr-2" /> {exporting?"导出中...":"导出CSV"}</Button>
+            <Button variant="ghost" onClick={onReload} disabled={reloading}><BiRefresh className="mr-2" /> 刷新数据</Button>
           </div>
         </CardContent>
       </Card>
@@ -230,7 +243,7 @@ export default function AnalysisContent({ showHeader = false }:{ showHeader?: bo
         <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><BiBarChart /> 公司岗位数TOP10</CardTitle><CardDescription>按公司名称聚合</CardDescription></CardHeader><CardContent>{stats?(<ChartCanvas type="bar" labels={stats.charts.byCompany.map(x=>x.name)} data={stats.charts.byCompany.map(x=>x.value)} colors={CATEGORY_COLORS} />):(<div className="h-64 flex items-center justify-center border-2 border-dashed rounded-lg text-muted-foreground">加载中...</div>)}</CardContent></Card>
         <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><BiBarChart /> 经验分布</CardTitle><CardDescription>不同经验要求的岗位数</CardDescription></CardHeader><CardContent>{stats?(<ChartCanvas type="bar" labels={stats.charts.byExperience.map(x=>x.name)} data={stats.charts.byExperience.map(x=>x.value)} colors={CATEGORY_COLORS} />):(<div className="h-64 flex items-center justify-center border-2 border-dashed rounded-lg text-muted-foreground">加载中...</div>)}</CardContent></Card>
         <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><BiBarChart /> 学历分布</CardTitle><CardDescription>不同学历要求的岗位数</CardDescription></CardHeader><CardContent>{stats?(<ChartCanvas type="bar" labels={stats.charts.byDegree.map(x=>x.name)} data={stats.charts.byDegree.map(x=>x.value)} colors={CATEGORY_COLORS} />):(<div className="h-64 flex items-center justify-center border-2 border-dashed rounded-lg text-muted-foreground">加载中...</div>)}</CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><BiLineChart /> 薪资区间分布</CardTitle><CardDescription>基于中位数K的桶聚合</CardDescription></CardHeader><CardContent>{stats?(<ChartCanvas type="line" labels={stats.charts.salaryBuckets.map(x=>x.bucket)} data={stats.charts.salaryBuckets.map(x=>x.value)} color="#ef4444" />):(<div className="h-64 flex items-center justify-center border-2 border-dashed rounded-lg text-muted-foreground">加载中...</div>)}</CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><BiLineChart /> 薪资区间分布</CardTitle><CardDescription>基于中位数K的桶聚合</CardDescription></CardHeader><CardContent>{stats?(<ChartCanvas type="line" labels={stats.charts.salaryBuckets.map(x=>x.bucket)} data={stats.charts.salaryBuckets.map(x=>x.value)} color="#d9761c" />):(<div className="h-64 flex items-center justify-center border-2 border-dashed rounded-lg text-muted-foreground">加载中...</div>)}</CardContent></Card>
       </div>
 
       {/* 列表 */}
@@ -240,7 +253,7 @@ export default function AnalysisContent({ showHeader = false }:{ showHeader?: bo
           <CardDescription>支持筛选、导出与刷新</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto rounded-xl border border-stroke/30 dark:border-strokedark/30 shadow-lg">
+          <div className="data-table overflow-x-auto rounded-lg border border-border">
             <table className="w-full table-fixed min-w-[1000px] bg-white dark:bg-blacksection">
               <thead>
                 <tr className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/30 border-b-2 border-blue-200 dark:border-blue-800">
@@ -293,7 +306,7 @@ export default function AnalysisContent({ showHeader = false }:{ showHeader?: bo
               <Label className="text-sm">页码</Label>
               <Input type="number" value={inputPage} onChange={e=>setInputPage(e.target.value)} onKeyDown={e=>{ if (e.key==='Enter'){ const toPage=Math.max(1, Number(inputPage)||1); loadList(toPage, size) } }} className="h-8 w-20" />
               <Label className="text-sm">每页</Label>
-              <select value={String(inputSize)} onChange={e=>{ const v=Number(e.target.value); setInputSize(v); loadList(1, Math.max(1,v)) }} className="h-8 w-28 border rounded">
+              <select value={String(inputSize)} onChange={e=>{ const v=Number(e.target.value); setInputSize(v); loadList(1, Math.max(1,v)) }} className="h-8 w-28 rounded-[5px] border border-input bg-surface px-2 text-[12px] text-foreground focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
                 <option value="20">20</option>
                 <option value="50">50</option>
                 <option value="100">100</option>

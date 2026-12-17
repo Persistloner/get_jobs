@@ -48,7 +48,7 @@ public class LiepinJobService implements JobPlatformService {
         try {
             // 浏览器可能已被手动关闭 / 崩溃，先确保可用，必要时重新拉起
             progressCallback.accept(JobProgressMessage.info(PLATFORM, "检查浏览器状态..."));
-            playwrightManager.ensureReady();
+            playwrightManager.ensurePlatformReady(PLATFORM);
 
             Page page = playwrightManager.getLiepinPage();
             if (page == null) {

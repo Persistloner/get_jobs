@@ -36,6 +36,9 @@ public class BossConfig {
      */
     private String sayHi;
 
+    /** Ordered first-contact messages; legacy sayHi text is loaded as one item. */
+    private List<String> greetingMessages = List.of();
+
     /**
      * 开发者模式
      */
@@ -90,11 +93,6 @@ public class BossConfig {
      * 公司融资阶段列表
      */
     private List<String> stage;
-
-    /**
-     * 是否开放AI检测
-     */
-    private Boolean enableAI;
 
     /**
      * 是否过滤不活跃hr

@@ -50,6 +50,7 @@ public class BossService {
     private final BlacklistMapper blacklistMapper;
     private final BossJobDataMapper bossJobDataMapper;
     private final javax.sql.DataSource dataSource;
+    private final GreetingMessageService greetingMessageService;
 
     /** 为旧数据库补充开关，不覆盖已有配置；新空库也会在首次启动时补齐。 */
     @jakarta.annotation.PostConstruct
@@ -317,8 +318,8 @@ public class BossService {
 
         // 文本与布尔/数值
         config.setSayHi(entity.getSayHi());
+        config.setGreetingMessages(greetingMessageService.parse(entity.getSayHi()));
         config.setDebugger(entity.getDebugger() != null && entity.getDebugger() == 1);
-        config.setEnableAI(entity.getEnableAi() != null && entity.getEnableAi() == 1);
         config.setFilterDeadHR(entity.getFilterDeadHr() != null && entity.getFilterDeadHr() == 1);
         config.setSendImgResume(entity.getSendImgResume() != null && entity.getSendImgResume() == 1);
         config.setAllowRepeatChat(Integer.valueOf(1).equals(entity.getAllowRepeatChat()));

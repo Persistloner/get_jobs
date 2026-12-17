@@ -1,244 +1,288 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { BiSave, BiBrain, BiInfoCircle } from 'react-icons/bi'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { useEffect, useState } from 'react'
+import { ArrowDown, ArrowUp, Info, Plus, Save, Trash2 } from 'lucide-react'
 import PageHeader from '@/app/components/PageHeader'
+import StatusBadge from '@/app/components/StatusBadge'
+import StatusDialog from '@/app/components/StatusDialog'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { API_BASE } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
-export default function AiConfigPage() {
-  const [aiConfig, setAiConfig] = useState({
-    introduce: '',
-    prompt: '',
-  })
+function parseMessages(raw: unknown): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) return parsed.map((item) => String(item ?? ''))
+  } catch {
+    // 兼容旧版本保存的一整段普通文本
+  }
+  return [raw]
+}
 
-  const [loading, setLoading] = useState(false)
-  // 是否启用AI（映射 boss_config.enable_ai）
-  const [enableAi, setEnableAi] = useState<number>(0)
+type DialogState = { tone: 'success' | 'error' | 'info'; title: string; message: string } | null
 
-  // 加载AI配置
+export default function FixedGreetingConfigPage() {
+  const [messages, setMessages] = useState<string[]>([''])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [dialog, setDialog] = useState<DialogState>(null)
+
   useEffect(() => {
-    fetchAiConfig()
-    fetchEnableAi()
+    fetch(`${API_BASE}/api/boss/config`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.json()
+      })
+      .then((result) => {
+        const loaded = parseMessages(result?.config?.sayHi)
+        setMessages(loaded.length > 0 ? loaded : [''])
+      })
+      .catch((error) => console.error('加载固定打招呼语失败:', error))
+      .finally(() => setLoading(false))
   }, [])
 
-  const fetchAiConfig = async () => {
-    try {
-      const response = await fetch(`${API_BASE}/api/ai/config`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      })
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-
-      const result = await response.json()
-      if (result.success && result.data) {
-        setAiConfig({
-          introduce: result.data.introduce || '',
-          prompt: result.data.prompt || '',
-        })
-      }
-    } catch (error) {
-      console.error('加载AI配置失败:', error)
-      // 如果加载失败，使用默认值，不影响用户使用
-      console.log('使用默认配置')
-    }
+  const updateMessage = (index: number, value: string) => {
+    setMessages((current) =>
+      current.map((message, itemIndex) => (itemIndex === index ? value : message)),
+    )
   }
 
-  // 加载 boss_config 的 enable_ai 字段
-  const fetchEnableAi = async () => {
-    try {
-      const response = await fetch(`${API_BASE}/api/boss/config`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      })
+  const addMessage = () => setMessages((current) => [...current, ''])
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-
-      const result = await response.json()
-      const raw = result?.config?.enableAi
-      const val = String(raw ?? '').trim().toLowerCase()
-      setEnableAi(val === '1' || val === 'true' || val === 'on' ? 1 : Number(raw) === 1 ? 1 : 0)
-    } catch (e) {
-      console.error('加载enable_ai失败:', e)
-    }
+  const removeMessage = (index: number) => {
+    setMessages((current) =>
+      current.length <= 1 ? current : current.filter((_, itemIndex) => itemIndex !== index),
+    )
   }
 
-  // 切换 AI 开关并保存到 boss_config
-  const toggleEnableAi = async () => {
+  const moveMessage = (index: number, direction: -1 | 1) => {
+    setMessages((current) => {
+      const target = index + direction
+      if (target < 0 || target >= current.length) return current
+      const next = [...current]
+      ;[next[index], next[target]] = [next[target], next[index]]
+      return next
+    })
+  }
+
+  const normalized = messages.map((message) => message.trim())
+  const hasEmpty = normalized.some((message) => !message)
+  const canSave = !loading && !saving && normalized.length > 0 && !hasEmpty
+
+  const save = async () => {
+    if (!canSave) {
+      setDialog({
+        tone: 'info',
+        title: '还不能保存',
+        message: '请填写所有消息段，空段无法保存。',
+      })
+      return
+    }
+
+    setSaving(true)
     try {
-      const next = enableAi ? 0 : 1
-      setEnableAi(next)
       const response = await fetch(`${API_BASE}/api/boss/config`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ enableAi: next }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sayHi: JSON.stringify(normalized) }),
       })
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-      // 可选：校验返回体
-      // const updated = await response.json()
-    } catch (e) {
-      console.error('更新enable_ai失败:', e)
-      // 回滚
-      setEnableAi((prev) => (prev ? 0 : 1))
-      alert('切换失败，请检查后端服务连接')
-    }
-  }
-
-  const handleSave = async () => {
-    setLoading(true)
-    try {
-      // 保存AI配置
-      const response = await fetch(`${API_BASE}/api/ai/config`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(aiConfig),
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || `HTTP ${response.status}`)
+      setMessages(normalized)
+      setDialog({
+        tone: 'success',
+        title: '打招呼语已保存',
+        message: `共 ${normalized.length} 段消息，将在下次启动投递时生效。`,
       })
-
-      const result = await response.json()
-
-      if (result.success) {
-        alert('AI配置已保存！')
-      } else {
-        alert('保存失败: ' + result.message)
-      }
     } catch (error) {
-      console.error('保存AI配置失败:', error)
-      alert('保存失败，请检查服务器连接！')
+      setDialog({
+        tone: 'error',
+        title: '保存失败',
+        message: error instanceof Error ? error.message : '请检查服务器连接。',
+      })
     } finally {
-      setLoading(false)
+      setSaving(false)
     }
   }
+
+  const previewMessages = normalized.filter(Boolean)
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        icon={<BiBrain className="text-2xl" />}
-        title="AI配置"
-        subtitle="配置AI相关的技能介绍和提示词"
-        iconClass="text-white"
-        accentBgClass="bg-purple-500"
+        eyebrow="SETTINGS 06"
+        title="固定打招呼语"
+        subtitle="首次沟通时按顺序连续发送，继续沟通仍使用原有逻辑"
+        status={
+          <StatusBadge tone={hasEmpty ? 'warn' : 'live'}>
+            {hasEmpty ? '存在空段' : `${messages.length} 段 · 可保存`}
+          </StatusBadge>
+        }
         actions={
-          <Button
-            onClick={handleSave}
-            size="sm"
-            className="rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105"
-            type="button"
-            disabled={loading}
-          >
-            <BiSave className="mr-1" /> 保存配置
+          <Button onClick={save} size="sm" disabled={!canSave}>
+            <Save strokeWidth={1.8} />
+            {saving ? '保存中…' : '保存配置'}
           </Button>
         }
       />
 
-      <div className="space-y-6">
-        {/* AI配置 */}
-        <Card className="animate-in fade-in slide-in-from-bottom-5 duration-700">
-          <CardHeader className="flex items-start gap-4">
-            <div className="min-w-0 space-y-2">
-              <CardTitle className="flex items-center gap-2">
-                <BiBrain className="text-primary" />
-                AI配置
-              </CardTitle>
-              <CardDescription>配置AI相关的技能介绍和提示词，用于生成个性化求职内容</CardDescription>
-            </div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        {/* Editor */}
+        <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-panel">
+          <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
             <div>
-              <button
-                type="button"
-                aria-label="AI启用开关"
-                onClick={toggleEnableAi}
-                className={`relative inline-flex h-7 w-14 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400/40 border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,.25)] ${enableAi ? 'bg-emerald-500/80 hover:bg-emerald-500' : 'bg-white/10 hover:bg-white/15'}`}
-              >
-                <span
-                  className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${enableAi ? 'translate-x-7' : 'translate-x-0'}`}
-                />
-              </button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="introduce">技能介绍</Label>
-                <Textarea
-                  id="introduce"
-                  value={aiConfig.introduce}
-                  onChange={(e) => setAiConfig({ ...aiConfig, introduce: e.target.value })}
-                  placeholder="请输入您的技能介绍，例如：我熟练使用Java、Python等语言进行开发..."
-                  className="min-h-[150px] resize-y"
-                />
-                <p className="text-xs text-muted-foreground">
-                  详细描述您的技能、经验和专业背景，AI将使用这些信息生成个性化的求职文本
-                </p>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] text-faint">01</span>
+                <h2 className="text-[14px] font-semibold tracking-normal">消息段</h2>
               </div>
+              <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
+                每一段都是一条独立消息，投递时按列表顺序立即连续发送。
+              </p>
+            </div>
+            <span className="font-mono text-[10px] tabular-nums text-faint">
+              {messages.length} SEG
+            </span>
+          </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="prompt">AI提示词</Label>
-                <Textarea
-                  id="prompt"
-                  value={aiConfig.prompt}
-                  onChange={(e) => setAiConfig({ ...aiConfig, prompt: e.target.value })}
-                  placeholder="请输入AI提示词模板，例如：我目前在找工作，%s，我期望的岗位方向是【%s】..."
-                  className="min-h-[150px] resize-y"
-                />
-                <p className="text-xs text-muted-foreground">
-                  AI使用的提示词模板，支持使用 %s 作为占位符，用于动态插入内容
-                </p>
+          <div className="divide-y divide-border">
+            {messages.map((message, index) => (
+              <div key={index} className="flex gap-3 px-5 py-4">
+                <div className="flex flex-col items-center">
+                  <span
+                    className={cn(
+                      "grid h-6 w-6 shrink-0 place-items-center rounded-[4px] border font-mono text-[10px]",
+                      message.trim()
+                        ? "border-accent/40 bg-accent-soft text-foreground"
+                        : "border-border bg-surface-2 text-faint",
+                    )}
+                  >
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  {index < messages.length - 1 && <span className="mt-2 h-full w-px bg-border" />}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <Textarea
+                    value={message}
+                    onChange={(event) => updateMessage(index, event.target.value)}
+                    placeholder="请输入这一段打招呼内容"
+                    rows={4}
+                    className="min-h-[96px]"
+                  />
+                  <div className="mt-2 flex items-center justify-between">
+                    <span className={cn("font-mono text-[10px]", message.trim() ? "text-faint" : "text-warning")}>
+                      {message.trim() ? `${message.trim().length} 字` : "空段"}
+                    </span>
+                    <div className="flex items-center gap-0.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`上移第 ${index + 1} 段`}
+                        onClick={() => moveMessage(index, -1)}
+                        disabled={index === 0}
+                      >
+                        <ArrowUp strokeWidth={1.7} />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`下移第 ${index + 1} 段`}
+                        onClick={() => moveMessage(index, 1)}
+                        disabled={index === messages.length - 1}
+                      >
+                        <ArrowDown strokeWidth={1.7} />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`删除第 ${index + 1} 段`}
+                        onClick={() => removeMessage(index)}
+                        disabled={messages.length <= 1}
+                        className="text-destructive hover:bg-destructive-soft hover:text-destructive"
+                      >
+                        <Trash2 strokeWidth={1.7} />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="border-t border-border p-4">
+            <Button type="button" variant="outline" size="sm" onClick={addMessage}>
+              <Plus strokeWidth={1.8} />
+              新增消息段
+            </Button>
+          </div>
+        </section>
+
+        {/* Preview */}
+        <aside className="space-y-4">
+          <section className="rounded-lg border border-border bg-surface p-4 shadow-panel xl:sticky xl:top-[72px]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] text-faint">02</span>
+                <h2 className="text-[14px] font-semibold tracking-normal">发送预览</h2>
+              </div>
+              <span className="font-mono text-[9px] uppercase text-faint">first contact</span>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {loading ? (
+                <div className="py-8 text-center text-[11px] text-faint">读取中…</div>
+              ) : previewMessages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-border-strong px-4 py-8 text-center">
+                  <p className="text-[12px] text-foreground-2">还没有可预览的消息</p>
+                  <p className="mt-1 text-[11px] text-faint">在左侧输入第一段打招呼语</p>
+                </div>
+              ) : (
+                previewMessages.map((message, index) => {
+                  const previewText = message.length > 110 ? `${message.slice(0, 110)}…` : message
+                  return (
+                    <div key={index} className="flex items-start gap-2">
+                      <span className="mt-2 font-mono text-[9px] text-faint">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <p className="ml-auto max-w-[88%] whitespace-pre-wrap rounded-[6px] rounded-br-[2px] border border-accent/30 bg-accent-soft px-3 py-2 text-[12px] leading-5 text-foreground">
+                        {previewText}
+                      </p>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            <div className="mt-4 flex items-center gap-2 border-t border-border pt-3">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              <span className="text-[11px] text-muted-foreground">按顺序立即连续发送，无间隔</span>
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-border bg-surface p-4 shadow-panel">
+            <div className="flex gap-2.5">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />
+              <div className="text-[11px] leading-5 text-muted-foreground">
+                <p>固定话术为空或包含空段时不能保存，也不能启动投递。</p>
+                <p className="mt-1.5">继续沟通仍使用平台页配置的随机消息。</p>
               </div>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* ��用说明 */}
-        <Card className="border-primary/20 bg-primary/5 animate-in fade-in slide-in-from-bottom-6 duration-700">
-          <CardContent className="pt-6">
-            <div className="flex gap-3">
-              <BiInfoCircle className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm text-foreground mb-2">
-                  <strong className="font-semibold">使用说明：</strong>
-                </p>
-                <ul className="text-sm text-muted-foreground space-y-2">
-                  <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">•</span>
-                    <span><strong>技能介绍：</strong>用于AI了解您的专业技能、工作经验和技术背景，是生成个性化内容的基础</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">•</span>
-                    <span><strong>AI提示词：</strong>定义AI生成内容的模板和风格，支持使用 <code className="bg-muted px-1 py-0.5 rounded text-xs">%s</code> 作为占位符</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">•</span>
-                    <span><strong>效果：</strong>配置保存后，AI将在自动投递时使用这些信息生成匹配度高的求职沟通内容</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">•</span>
-                    <span><strong>提示：</strong>建议定期更新技能介绍以反映最新的技能和经验，提高匹配成功率</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 操作按钮（已迁移到右上角 PageHeader.actions，保持与环境配置一致） */}
+          </section>
+        </aside>
       </div>
+
+      <StatusDialog
+        open={dialog !== null}
+        onClose={() => setDialog(null)}
+        tone={dialog?.tone ?? 'info'}
+        title={dialog?.title ?? ''}
+        message={dialog?.message ?? ''}
+      />
     </div>
   )
 }

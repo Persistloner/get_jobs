@@ -1,14 +1,16 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import PageHeader from "@/app/components/PageHeader"
-import { BiRefresh, BiDownload, BiBarChart, BiLineChart, BiPieChart, BiBriefcase } from "react-icons/bi"
+import { BiRefresh, BiDownload, BiBarChart, BiLineChart, BiBriefcase } from "react-icons/bi"
 import { parseSalary } from "@/lib/salary"
+import { platformFromPath } from "@/lib/navigation"
+import { CHART_COLORS, chartOptions, styleChartDataset } from "@/lib/chart-theme"
 
 type NameValue = { name: string; value: number }
 type BucketValue = { bucket: string; value: number }
@@ -55,29 +57,14 @@ type PagedResult = {
 
 import { API_BASE } from "@/lib/api"
 
-const CATEGORY_COLORS = [
-  "#3b82f6",
-  "#10b981",
-  "#f59e0b",
-  "#ef4444",
-  "#6366f1",
-  "#22c55e",
-  "#fb7185",
-  "#a78bfa",
-  "#f97316",
-  "#06b6d4",
-  "#4ade80",
-  "#2dd4bf",
-  "#f472b6",
-  "#64748b",
-]
+const CATEGORY_COLORS = CHART_COLORS
 
 function ChartCanvas({
   type,
   labels,
   data,
   title,
-  color = "#3b82f6",
+  color = "#2f66d8",
   colors,
 }: {
   type: "pie" | "bar" | "line"
@@ -121,18 +108,7 @@ function ChartCanvas({
 
     let cancelled = false
 
-    const pieColorsBase = [
-      "#3b82f6",
-      "#10b981",
-      "#f59e0b",
-      "#ef4444",
-      "#6366f1",
-      "#22c55e",
-      "#fb7185",
-      "#a78bfa",
-      "#f97316",
-      "#06b6d4",
-    ]
+    const pieColorsBase = CHART_COLORS
 
     const backgroundColor = (() => {
       if (type === "pie") {
@@ -142,7 +118,7 @@ function ChartCanvas({
       if (type === "bar" && colors && colors.length) {
         return colors.slice(0, data.length).map((c) => toSolid(c))
       }
-      return toSolid(color ?? "#3b82f6")
+      return toSolid(color ?? "#131714")
     })()
 
     const borderColor = (() => {
@@ -158,11 +134,7 @@ function ChartCanvas({
       borderColor,
     }
 
-    if (type === "line") {
-      dataset.fill = false
-      dataset.pointBackgroundColor = toSolid(color)
-      dataset.pointBorderColor = toSolid(color)
-    }
+    styleChartDataset(dataset, type, toSolid(color))
 
     ;(async () => {
       try {
@@ -171,15 +143,7 @@ function ChartCanvas({
         chartRef.current = new Chart(ctx, {
           type,
           data: { labels, datasets: [dataset] },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: { display: type === "pie" },
-              title: { display: !!title, text: title },
-            },
-            scales: type !== "pie" ? { x: { ticks: { autoSkip: true } }, y: { beginAtZero: true } } : undefined,
-          },
+          options: chartOptions(type, title),
         })
       } catch (error) {
         console.error("Failed to create chart:", error)
@@ -222,6 +186,8 @@ function badgeClass(type: "status" | "delivery", text?: string) {
 }
 
 export default function AnalysisContent({ showHeader = false }: { showHeader?: boolean }) {
+  const pathname = usePathname()
+  const platform = platformFromPath(pathname)
   const [stats, setStats] = useState<StatsResponse | null>(null)
   const [loadingStats, setLoadingStats] = useState(true)
 
@@ -472,18 +438,21 @@ export default function AnalysisContent({ showHeader = false }: { showHeader?: b
   return (
     <div className="space-y-8">
       {showHeader && (
-        <PageHeader title="智联 投递分析" subtitle="基于 zhilian_data 表的统计图与列表分析" icon={<BiBarChart size={28} />} />
+        <PageHeader
+          platform={platform ?? undefined}
+          eyebrow="ANALYTICS"
+          title={`${platform?.name ?? "智联招聘"} 投递分析`}
+          subtitle="投递结果、岗位分布与明细数据"
+        />
       )}
 
       {/* KPI 卡片 */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border md:grid-cols-4">
         {kpiCards.map((c, idx) => (
-          <Card key={idx} className="border">
-            <CardHeader>
-              <CardTitle className="text-sm">{c.title}</CardTitle>
-              <CardDescription className="text-xl font-semibold">{c.value}</CardDescription>
-            </CardHeader>
-          </Card>
+          <div key={idx} className="bg-surface p-4">
+            <div className="font-mono text-[10px] uppercase leading-none text-muted-foreground">{c.title}</div>
+            <div className="mt-2.5 font-mono text-[26px] font-medium leading-none tabular-nums text-foreground">{c.value}</div>
+          </div>
         ))}
       </div>
 
@@ -495,17 +464,26 @@ export default function AnalysisContent({ showHeader = false }: { showHeader?: b
               <CardTitle className="text-base">筛选与操作</CardTitle>
               <CardDescription>按状态、地区、经验、学历与薪资区间过滤列表</CardDescription>
             </div>
-            <div className="flex flex-wrap gap-3 rounded-full px-3 py-2 border border-white/20 bg-white/5 backdrop-blur-md shadow-sm">
+            <div className="flex flex-wrap gap-1.5">
               {statusOptions.map((s) => (
                 <button
                   key={s}
                   onClick={() => setStatuses((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))}
-                  className={`px-3 py-1.5 rounded-full text-xs border ${statuses.includes(s) ? "bg-primary text-white border-primary" : "bg-transparent text-primary border-primary"}`}
+                  className={`h-7 rounded-[4px] border px-2.5 text-[11px] transition-colors ${
+                    statuses.includes(s)
+                      ? "border-accent/50 bg-accent-soft text-foreground"
+                      : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground"
+                  }`}
                 >
                   {s}
                 </button>
               ))}
-              <button className="px-3 py-1.5 rounded-full text-xs border" onClick={() => setStatuses([])}>重置</button>
+              <button
+                className="h-7 rounded-[4px] border border-transparent px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                onClick={() => setStatuses([])}
+              >
+                重置
+              </button>
             </div>
           </div>
         </CardHeader>
@@ -574,7 +552,7 @@ export default function AnalysisContent({ showHeader = false }: { showHeader?: b
           </CardHeader>
           <CardContent>
             {stats ? (
-              <ChartCanvas type="bar" labels={stats.charts.byCity.map((x) => x.name)} data={stats.charts.byCity.map((x) => x.value)} color="#3b82f6" />
+              <ChartCanvas type="bar" labels={stats.charts.byCity.map((x) => x.name)} data={stats.charts.byCity.map((x) => x.value)} color="#2f66d8" />
             ) : (
               <div className="text-muted-foreground">加载中...</div>
             )}
@@ -588,7 +566,7 @@ export default function AnalysisContent({ showHeader = false }: { showHeader?: b
           </CardHeader>
           <CardContent>
             {stats ? (
-              <ChartCanvas type="bar" labels={stats.charts.byCompany.map((x) => x.name)} data={stats.charts.byCompany.map((x) => x.value)} color="#10b981" />
+              <ChartCanvas type="bar" labels={stats.charts.byCompany.map((x) => x.name)} data={stats.charts.byCompany.map((x) => x.value)} color="#0f9f6e" />
             ) : (
               <div className="text-muted-foreground">加载中...</div>
             )}
@@ -602,7 +580,7 @@ export default function AnalysisContent({ showHeader = false }: { showHeader?: b
           </CardHeader>
           <CardContent>
             {stats ? (
-              <ChartCanvas type="bar" labels={stats.charts.byExperience.map((x) => x.name)} data={stats.charts.byExperience.map((x) => x.value)} color="#f59e0b" />
+              <ChartCanvas type="bar" labels={stats.charts.byExperience.map((x) => x.name)} data={stats.charts.byExperience.map((x) => x.value)} color="#d9761c" />
             ) : (
               <div className="text-muted-foreground">加载中...</div>
             )}
@@ -630,7 +608,7 @@ export default function AnalysisContent({ showHeader = false }: { showHeader?: b
           </CardHeader>
           <CardContent>
             {stats ? (
-              <ChartCanvas type="line" labels={(computedSalaryBuckets.length ? computedSalaryBuckets : stats.charts.salaryBuckets).map((x) => (x as any).bucket)} data={(computedSalaryBuckets.length ? computedSalaryBuckets : stats.charts.salaryBuckets).map((x) => x.value)} color="#ef4444" />
+              <ChartCanvas type="line" labels={(computedSalaryBuckets.length ? computedSalaryBuckets : stats.charts.salaryBuckets).map((x) => (x as any).bucket)} data={(computedSalaryBuckets.length ? computedSalaryBuckets : stats.charts.salaryBuckets).map((x) => x.value)} color="#d9761c" />
             ) : (
               <div className="text-muted-foreground">加载中...</div>
             )}
@@ -645,7 +623,7 @@ export default function AnalysisContent({ showHeader = false }: { showHeader?: b
           <CardDescription>分页展示符合筛选条件的岗位</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <div className="data-table overflow-x-auto rounded-lg border border-border">
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="bg-muted">

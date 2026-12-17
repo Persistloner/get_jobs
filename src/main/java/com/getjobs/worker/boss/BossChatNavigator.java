@@ -21,6 +21,7 @@ final class BossChatNavigator implements AutoCloseable {
     static final String STAY = ":text-is('留在此页'):visible";
     static final String CONFIRM_CONTAINER =
             "xpath=ancestor::*[not(self::body or self::html) and .//*[normalize-space(.)='继续沟通']][1]";
+    private static final long CONFIRMATION_WINDOW_MS = 5_000L;
 
     record Chat(Page page, Locator input, boolean repeat) {}
 
@@ -38,15 +39,14 @@ final class BossChatNavigator implements AutoCloseable {
         if (repeat && !allowRepeat) return null;
         long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
         String entryUrl = origin.url();
+        int originInputCount = safeInputCount(origin);
         try {
             button.click(new Locator.ClickOptions().setTimeout(Math.min(timeoutMs, 5_000)));
         } catch (PlaywrightException navigationError) {
             log.debug("点击岗位按钮时发生页面切换，继续检查聊天入口：{}", navigationError.getMessage());
         }
-        // 弹框只在点击后的1秒内检测；聊天页面加载仍使用独立的总超时。
-        long confirmationDeadline = Math.min(deadline, System.nanoTime() + 1_000_000_000L);
-        Page confirmationPage = null;
-        String confirmationUrl = null;
+        // Boss 的确认弹窗可能在接口响应后延迟出现；聊天页面加载仍使用独立的总超时。
+        long confirmationDeadline = Math.min(deadline, System.nanoTime() + CONFIRMATION_WINDOW_MS * 1_000_000L);
         boolean confirmed = false;
         while (System.nanoTime() < deadline) {
             if (stop != null && Boolean.TRUE.equals(stop.get())) return null;
@@ -60,8 +60,6 @@ final class BossChatNavigator implements AutoCloseable {
                     if (confirmation != null) {
                         // “已向BOSS发送消息”也是首次打招呼的结果通知，不能据此改成旧会话。
                         if (!confirmed) {
-                            confirmationPage = candidate;
-                            confirmationUrl = candidate.url();
                             // 每次只点击一次；弹框仍在或跳转未完成时继续等待，不能发送。
                             confirmed = true;
                             long remainingMs = (confirmationDeadline - System.nanoTime()) / 1_000_000L;
@@ -69,19 +67,22 @@ final class BossChatNavigator implements AutoCloseable {
                             try {
                                 confirmation.click(new Locator.ClickOptions().setTimeout(remainingMs));
                             } catch (PlaywrightException clickError) {
-                                log.warn("弹框确认未在1秒检测窗口内完成，跳过当前岗位");
+                            log.warn("弹框确认未在{}秒检测窗口内完成，跳过当前岗位", CONFIRMATION_WINDOW_MS / 1000);
                                 return null;
                             }
                             log.info("已点击已沟通确认框内的【继续沟通】，等待聊天页跳转");
                         }
                         continue;
                     }
-                    if (confirmed && candidate == confirmationPage && candidate.url().equals(confirmationUrl)) {
-                        continue;
-                    }
-                    if (repeat && candidate == origin && candidate.url().equals(entryUrl)) continue;
                     // 每轮新建定位器，避免导航后继续使用旧 frame 的输入框。
                     Locator input = candidate.locator(INPUT).first();
+                    boolean sameEntryPage = repeat && candidate == origin
+                            && entryUrl.equals(candidate.url());
+                    // 原岗位页可能在确认弹窗下方藏着旧输入框。只有原页面新增了输入框，
+                    // 才把它当作同页聊天面板；否则必须等待 URL 或窗口真正切换。
+                    if (sameEntryPage && safeInputCount(candidate) <= originInputCount) {
+                        continue;
+                    }
                     if (input.isVisible() && input.isEditable(new Locator.IsEditableOptions().setTimeout(500))) {
                         return new Chat(candidate, input, repeat);
                     }
@@ -103,8 +104,10 @@ final class BossChatNavigator implements AutoCloseable {
 
     private Locator findConfirmation(Page page) {
         Locator greetConfirm = page.locator(GREET_CONFIRM);
-        if (greetConfirm.count() == 1 && greetConfirm.isVisible()
-                && "继续沟通".equals(greetConfirm.textContent().trim())) return greetConfirm;
+        for (int i = 0; i < greetConfirm.count(); i++) {
+            Locator candidate = greetConfirm.nth(i);
+            if (candidate.isVisible() && "继续沟通".equals(candidate.textContent().trim())) return candidate;
+        }
         Locator stays = page.locator(STAY);
         for (int i = 0; i < stays.count(); i++) {
             Locator container = stays.nth(i).locator(CONFIRM_CONTAINER);
@@ -112,6 +115,14 @@ final class BossChatNavigator implements AutoCloseable {
             if (confirm.count() == 1 && confirm.isVisible()) return confirm;
         }
         return null;
+    }
+
+    private int safeInputCount(Page page) {
+        try {
+            return page.locator(INPUT).count();
+        } catch (PlaywrightException ignored) {
+            return 0;
+        }
     }
 
     @Override

@@ -117,16 +117,28 @@ class BossChatNavigatorDomTest {
         }
     }
 
-    @Test void stopsLookingForModalAfterOneSecond() {
+    @Test void acceptsConfirmationThatAppearsAfterOneSecond() {
         page.setContent("""
                 <button id="start" onclick="setTimeout(()=>{document.querySelector('#mount').innerHTML=
-                '<div class=greet-boss-dialog><div class=greet-boss-footer><a class=sure-btn onclick=window.confirmClicked=true>继续沟通</a></div></div>'},1400)">立即沟通</button>
+                '<div class=greet-boss-dialog><div class=greet-boss-footer><a class=sure-btn onclick=window.confirmClicked=true;document.querySelector('#mount').innerHTML=\"<textarea class=\\\"input-area\\\"></textarea>\">继续沟通</a></div></div>'},1400)">继续沟通</button>
                 <div id="mount"></div>
                 """);
         try (var navigator = new BossChatNavigator(page)) {
-            assertNull(navigator.open(page.locator("#start"), false, true, null, 2_100));
-            assertEquals(1, page.locator(".greet-boss-dialog").count());
-            assertNotEquals(true, page.evaluate("() => window.confirmClicked === true"));
+            assertNotNull(navigator.open(page.locator("#start"), true, true, null, 4_000));
+            assertEquals("true", page.evaluate("() => String(window.confirmClicked === true)"));
+        }
+    }
+
+    @Test void sameUrlChatInputIsAcceptedAfterConfirmation() {
+        page.setContent("""
+                <button id="start" onclick="setTimeout(()=>{document.querySelector('#modal').innerHTML=
+                '<div class=greet-boss-dialog><a class=sure-btn onclick=\"document.querySelector('#modal').remove();document.querySelector('#chat').innerHTML='<textarea class=\\\"input-area\\\"></textarea>'\">继续沟通</a></div>'},200)">继续沟通</button>
+                <div id="modal"></div><div id="chat"></div>
+                """);
+        try (var navigator = new BossChatNavigator(page)) {
+            var chat = navigator.open(page.locator("#start"), true, true, null, 3_000);
+            assertNotNull(chat);
+            assertEquals(page, chat.page());
         }
     }
 

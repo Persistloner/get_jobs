@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -109,6 +110,11 @@ public class StartupRunner implements ApplicationRunner {
                     log.info("发现静态资源文件夹: {}, 文件数: {}", distDir.getAbsolutePath(), files.length);
                     return true;
                 }
+            }
+            // jar 包运行时 dist 在 classpath 里，磁盘上没有目录
+            if (new ClassPathResource("dist/index.html").exists()) {
+                log.info("发现 jar 内置的管理页面");
+                return true;
             }
         } catch (Exception e) {
             log.debug("检查静态资源时出错: {}", e.getMessage());

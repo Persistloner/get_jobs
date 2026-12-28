@@ -2,6 +2,7 @@ package com.getjobs.application.config;
 
 import org.apache.catalina.connector.Connector;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -104,11 +105,13 @@ public class StaticServerConfiguration {
 
         boolean hasDist = hasContent(distPath);
         boolean hasStatic = hasContent(staticPath);
+        boolean hasBundled = new ClassPathResource("dist/index.html").exists();
 
         log.info("  dist存在: {}", hasDist);
         log.info("  static存在: {}", hasStatic);
+        log.info("  jar内置dist存在: {}", hasBundled);
 
-        return hasDist || hasStatic;
+        return hasDist || hasStatic || hasBundled;
     }
 
     /**

@@ -75,6 +75,24 @@
 
 ## 🚀 如何使用？
 
+### 0️⃣ 不想折腾环境？直接下载便携版（推荐）
+
+本分支（`codex/my-version`）提供 **Windows 便携版**：自带 Java、Node.js、浏览器驱动和空数据库，
+解压后双击「启动.bat」即可，不需要安装任何开发环境，只需要电脑上有 Google Chrome。
+
+1. 到本仓库的 [Releases 页面](https://github.com/Persistloner/get_jobs/releases) 下载 `get_jobs-x.x.x-win64.zip`
+2. 解压到任意目录，双击 `启动.bat`
+3. 等待 10~30 秒，浏览器会自动打开工作台 `http://localhost:6866`
+4. 先在「固定打招呼语」里填好自己的话术，再到平台页面登录并开始投递
+
+详细说明见压缩包内的 `使用说明.txt`。
+
+本分支相对上游的改动：打招呼改为用户自己配置的固定话术（可分多段按顺序发送），移除了 AI 配置；
+启动时只打开工作台，招聘网站在点击对应按钮时才打开；重做了工作台 UI。
+维护者重新打包：`.\release\build-release.ps1`（需要 JDK 21、Node.js、Python）。
+
+从源码运行请继续往下看。
+
 ### 1️⃣ 使用git拉取代码
 
 ```

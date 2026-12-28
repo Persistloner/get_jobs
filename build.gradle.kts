@@ -237,6 +237,13 @@ tasks.named<ProcessResources>("processResources") {
     exclude("resume", "resume.*")
 }
 
+// driver-bundle 是 Playwright 官方的全平台 Node driver 二进制（190MB+）。
+// 本项目运行时一律通过 -Dplaywright.cli.dir 使用 patchright driver（见 installPatchrightDriver），
+// 从不读取这个 bundle，所以不打进 jar，发布包体积从 240MB 降到 50MB 左右。
+tasks.named<Jar>("bootJar") {
+    exclude("**/driver-bundle-*.jar")
+}
+
 // 正确地配置 BootRun（注意类型是 BootRun）
 tasks.named<BootRun>("bootRun") {
     dependsOn(installPatchrightDriver, buildFrontend)

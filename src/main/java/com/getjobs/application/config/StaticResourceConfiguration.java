@@ -1,6 +1,7 @@
 package com.getjobs.application.config;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
@@ -36,8 +37,9 @@ public class StaticResourceConfiguration implements WebMvcConfigurer {
 
         boolean hasDistResources = Files.exists(distPath);
         boolean hasStaticResources = Files.exists(staticPath);
+        boolean hasBundledResources = new ClassPathResource("dist/index.html").exists();
 
-        if (hasDistResources || hasStaticResources) {
+        if (hasDistResources || hasStaticResources || hasBundledResources) {
             log.info("配置静态资源服务:");
 
             // 根据前端服务运行状态输出不同日志
@@ -49,6 +51,9 @@ public class StaticResourceConfiguration implements WebMvcConfigurer {
                 }
                 if (hasStaticResources) {
                     log.info("使用 static 目录: {}", staticPath.toAbsolutePath());
+                }
+                if (!hasDistResources && !hasStaticResources) {
+                    log.info("使用 jar 内置的 dist");
                 }
             }
 
